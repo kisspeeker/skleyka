@@ -1,5 +1,5 @@
 // Cache only the public application code. Exports live separately in IndexedDB.
-const VERSION='skleyka-shell-6';
+const VERSION='skleyka-shell-__BUILD__';
 const files=['/','/style.css','/app.js','/favicon.svg','/favicon.ico','/manifest.webmanifest?v=3'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(VERSION);

@@ -173,7 +173,15 @@ class Handler(BaseHTTPRequestHandler):
         })
         entry=routes.get(self.path.split('?')[0])
         if not entry: return self.reply(404,{})
-        self.reply(200,(ROOT/'web'/entry[0]).read_bytes(),entry[1])
+        web=ROOT/'web'
+        data=(web/entry[0]).read_bytes()
+        if entry[0]=='sw.js':
+            # Changing any shell file triggers a new worker and an isolated cache.
+            digest=hashlib.sha256(data)
+            for asset in ('index.html','style.css','app.js','favicon.svg','favicon.ico','manifest.webmanifest'):
+                digest.update(hashlib.sha256((web/asset).read_bytes()).digest())
+            data=data.replace(b'__BUILD__',digest.hexdigest()[:20].encode())
+        self.reply(200,data,entry[1])
     do_HEAD=do_GET
     def do_POST(self):
         if self.headers.get('X-Edit')!='1' or self.headers.get('Sec-Fetch-Site','same-origin')!='same-origin':

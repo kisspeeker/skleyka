@@ -261,9 +261,11 @@ const controls=['speed','pause','keep','strength','gain'];
 const fmt=n=>n.toFixed(2).replace('.',',');
 for(const id of controls){
   const input=$(id),slider=$(id+'Range');
+  const restore=input.closest('.control').querySelector('.restore');
   const display=()=>{
     input.value=slider.value.replace('.',',');
     input.setCustomValidity('');
+    restore.disabled=slider.value===slider.defaultValue;
   };
   const parse=()=>{
     const raw=input.value.trim().replace(',','.');
@@ -273,7 +275,12 @@ for(const id of controls){
     const bounds=[slider.min,slider.max].map(n=>n.replace('.',',')).join(' до ');
     input.setCustomValidity(valid?'':'Введите '+(slider.step==='1'?'целое число':'число с точностью до сотых')+' от '+bounds);
     if(valid)slider.value=raw.endsWith('.')?String(value):raw;
+    restore.disabled=valid&&slider.value===slider.defaultValue;
     return valid;
+  };
+  restore.onclick=()=>{
+    slider.value=slider.defaultValue;
+    display();
   };
   slider.oninput=display;
   input.oninput=parse;
@@ -368,6 +375,24 @@ $('wave').onkeydown=ev=>{
 player.ontimeupdate=player.onseeked=player.onloadedmetadata=draw;
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('/sw.js', {updateViaCache:'none'})
-    .catch(error=>console.warn('Склейка доступна в браузере',error));
+  const sw=navigator.serviceWorker;
+  let controlled=!!sw.controller, edited=false;
+  $('settings').addEventListener('input',()=>{edited=true});
+  sw.addEventListener('controllerchange',()=>{
+    // A fresh installation needs no reload. Never discard unsaved work.
+    if(controlled&&!edited&&!active&&!pending()&&!original&&!chart&&!file&&
+       !$('error').textContent&&!$('settings').contains(document.activeElement)){
+      location.reload();
+    }
+    controlled=true;
+  });
+  sw.register('/sw.js',{updateViaCache:'none'}).then(reg=>{
+    const check=()=>{
+      if(!document.hidden&&navigator.onLine&&!reg.installing)reg.update().catch(()=>{});
+    };
+    check();
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('online',check);
+    window.addEventListener('pageshow',e=>{if(e.persisted)check()});
+  }).catch(error=>console.warn('Склейка доступна в браузере',error));
 }
