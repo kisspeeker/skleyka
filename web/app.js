@@ -151,7 +151,7 @@ async function runJob(resume){
   if(active)return;
   if(!resume){
     if(!file)return;
-    for(const id of controls)if(!$(id).reportValidity())return;
+    for(const id of controls)if($(id).getClientRects().length&&!$(id).reportValidity())return;
     if(player.duration>300){$('error').textContent='Максимальная длительность видео — 5 минут.';return}
   }
   const job=active={abort:new AbortController(),...resume};
@@ -203,7 +203,7 @@ async function runJob(resume){
     if(!resume){
       const language=$('language').value;
       const options={size:file.size,language:language==='ru'&&$('mixed').checked?'ru-de':language};
-      for(const id of controls)options[id]=+$(id).value;
+      for(const id of controls)options[id]=$(id+"Range").valueAsNumber;
       for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
       job.token=(await post('begin',JSON.stringify(options))).token;
       for(let i=0;i<file.size;i+=chunk){
@@ -261,13 +261,34 @@ const controls=['speed','pause','keep','strength','gain'];
 const fmt=n=>n.toFixed(2).replace('.',',');
 for(const id of controls){
   const input=$(id),slider=$(id+'Range');
-  slider.oninput=()=>{input.value=slider.value};
-  input.oninput=()=>{if(input.validity.valid&&input.value!==''){slider.value=input.value}};
-  input.onchange=()=>{input.value=slider.value};
+  const display=()=>{
+    input.value=slider.value.replace('.',',');
+    input.setCustomValidity('');
+  };
+  const parse=()=>{
+    const raw=input.value.trim().replace(',','.');
+    const value=Number(raw);
+    const format=slider.step==='1'?/^\d+$/:/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/;
+    const valid=format.test(raw)&&value>=+slider.min&&value<=+slider.max;
+    const bounds=[slider.min,slider.max].map(n=>n.replace('.',',')).join(' до ');
+    input.setCustomValidity(valid?'':'Введите '+(slider.step==='1'?'целое число':'число с точностью до сотых')+' от '+bounds);
+    if(valid)slider.value=raw.endsWith('.')?String(value):raw;
+    return valid;
+  };
+  slider.oninput=display;
+  input.oninput=parse;
+  input.onblur=()=>{if(parse())display()};
+  input.onkeydown=event=>{
+    if(event.key==='Enter'){
+      event.preventDefault();
+      if(parse())input.blur();else input.reportValidity();
+    }
+  };
 }
 function cleanStart(){
   reset();
   $('settings').reset();
+  for(const id of controls)$(id+'Range').oninput();
   $('language').onchange();
   $('tuning').hidden=!$('cut').checked;
   $('sound').hidden=!$('denoise').checked;

@@ -42,8 +42,8 @@ header,main{width:min(1120px,93%)}main{margin-top:3.5vh}
 .panel{padding:22px 26px}#tuning{margin:0}
 .control{display:grid;grid-template-columns:142px minmax(0,1fr) 76px 22px;gap:8px;align-items:center;margin:6px 0;font-size:14px}
 .control label,#tuning .control label{color:#252640;font-weight:500;cursor:default;padding:0}
-input[type=number],input[type=range]{width:100%;min-width:0;cursor:pointer}
-input[type=number]{border:1px solid #d9dbe8;height:36px;border-radius:9px;padding:4px 3px 4px 7px;font:inherit;font-size:16px;color:#28283c;text-align:center;cursor:text}
+.control input[type=text],input[type=range]{width:100%;min-width:0;cursor:pointer}
+.control input[type=text]{border:1px solid #d9dbe8;height:36px;border-radius:9px;padding:4px 3px 4px 7px;font:inherit;font-size:16px;color:#28283c;text-align:center;cursor:text}
 input:invalid{border-color:#b72d4d}input[type=range]{height:28px}
 .control span{color:#73758c}
 #sound small{display:block}.line{margin:9px 0}#tuning label{font-size:15px}
@@ -55,7 +55,7 @@ input:invalid{border-color:#b72d4d}input[type=range]{height:28px}
 #jumps button:disabled{color:#bdbccc;cursor:default}
 #again{background:#f8f7ff}#clear{border:0;color:#57596a;font-size:14px;margin-top:4px}
 @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}.source{position:static}#drop{min-height:210px}main{max-width:650px}.panel{padding:18px}}
-@media(max-width:480px){.control{grid-template-columns:122px minmax(40px,1fr) 66px 20px;gap:5px}.control label,#tuning .control label{font-size:13px}.panel{padding:16px 13px}#tuning label{font-size:14px}#jumps button{width:40px;height:40px}.source{padding:12px}input[type=number]{padding:2px}#drop{min-height:180px}}
+@media(max-width:480px){.panel{padding:16px 13px}#tuning label{font-size:14px}#jumps button{width:40px;height:40px}.source{padding:12px}.control input[type=text]{padding:2px}#drop{min-height:180px}}
 
 
 h1{margin-bottom:24px}#settings{margin:0}
@@ -67,7 +67,7 @@ h1{margin-bottom:24px}#settings{margin:0}
 
 .panel .primary{margin-top:16px}
 #tuning .control{margin:9px 0}
-@media(max-width:360px){.control{grid-template-columns:117px minmax(0,1fr) 57px 14px}}
+
 
 .auto-caption{display:flex;align-items:center;padding:8px 0;color:#55596a;font-size:14px}
 .model{margin-left:auto;padding:3px 8px;background:#eff0f2;color:#585c65;font-size:12px;font-weight:500;line-height:1.45;white-space:nowrap;border-radius:6px}
@@ -99,3 +99,12 @@ h1{margin-bottom:24px}#settings{margin:0}
 #retry{width:auto;margin:0}
 .auto-caption{gap:8px;flex-wrap:wrap}
 .auto-caption select{min-width:0;padding:7px}
+
+.control input[type=range]{margin:0}
+@media(max-width:780px){
+  .control{grid-template-columns:1fr 76px 22px;gap:0 8px;font-size:16px}
+  .control input[type=range]{grid-column:1/-1;grid-row:2;height:40px}
+  .control input[type=text],.auto-caption select{height:40px;font-size:16px}
+  .auto-caption label{font-size:16px}
+  .auto-caption{padding-top:0}
+}
