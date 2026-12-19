@@ -33,7 +33,7 @@
 <small>MP4 или MOV · до 200 МБ и 5 минут</small>
 </button>
 <div id="chosen" hidden>
-<video playsinline controls preload="metadata" id="player"></video>
+<video playsinline controls controlslist="nodownload" preload="metadata" id="player"></video>
 <div id="timeline" hidden>
 <canvas id="wave" width="1200" height="150" tabindex="0" role="slider" aria-label="Перемотка по исходнику. Серым показаны вырезанные участки" aria-valuemin="0"></canvas>
 <div id="jumps"><button id="prev" aria-label="Предыдущий клип"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><span class="key"><span>В монтаже</span><span>Вырезано</span></span><button id="next" aria-label="Следующий клип"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>
@@ -81,9 +81,7 @@
 </fieldset></form>
 <div id="result" hidden>
 <h2>Монтаж готов</h2><p id="stats"></p>
-<a class="primary" id="zip" target="_blank" rel="noopener" download="montage.zip">Клипы и видео · ZIP <span>↓</span></a>
-<a class="plain" id="mp4" target="_blank" rel="noopener" download="montage.mp4">Скачать видео MP4</a>
-<a class="plain" id="sub" target="_blank" rel="noopener" download="captions.srt">Скачать субтитры SRT</a>
+<a class="primary" id="zip" target="_blank" rel="noopener" download="montage.zip">Скачать ZIP <span>↓</span></a>
 <button class="plain" id="again">Вернуться к настройкам</button><button class="plain" id="clear">Новый монтаж</button>
 </div>
 </section></div>

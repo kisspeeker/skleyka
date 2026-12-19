@@ -9,7 +9,7 @@ function free(){
   $('wave').getContext('2d').clearRect(0,0,$('wave').width,$('wave').height);
   $('stats').textContent='';
   player.pause();player.removeAttribute("src");player.load();
-  for(const id of ['zip','mp4','sub']) $(id).removeAttribute('href');
+  $('zip').removeAttribute('href');
   links.forEach(url=>URL.revokeObjectURL(url));links=[];
   file=null;pick.value='';$('name').textContent='';
 }
@@ -118,14 +118,9 @@ function finish(archive,meta){
   free();mode('done');$('again').hidden=!original;
   const slice=(name,type)=>archive.slice(...meta.files[name],type);
   // Keep playable media separate from binary download links for mobile Safari.
-  const download=blob=>link(blob.slice(0,blob.size,'application/octet-stream'));
-  $('zip').href=download(archive);
-  const video=slice('preview.mp4','video/mp4');
-  player.src=link(video);
-  $('mp4').href=download(video);
-  $('sub').hidden=!meta.files['captions.srt'];
-  if(!$('sub').hidden)$('sub').href=download(slice('captions.srt','application/x-subrip'));
-  if(!$('sub').hidden){
+  $('zip').href=link(archive.slice(0,archive.size,'application/octet-stream'));
+  player.src=link(slice('preview.mp4','video/mp4'));
+  if(meta.files['captions.srt']){
     const url=player.src;
     slice('captions.srt','text/plain').text().then(text=>{
       if(url!==player.src)return;
