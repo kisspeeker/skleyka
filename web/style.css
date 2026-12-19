@@ -1,11 +1,10 @@
 *{box-sizing:border-box} [hidden]{display:none!important}
 body{margin:0;background:#f6f7fb;color:#202134;font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
 header,main{width:min(1010px,92%);margin:auto}
-header,.brand,.privacy,.row,.file,label,.primary{display:flex;align-items:center}
+header,.brand,.row,.file,label,.primary{display:flex;align-items:center}
 header,.row,.file{justify-content:space-between}
 header{height:88px;border-bottom:1px solid #e3e4ed}
 .brand{font-size:23px;letter-spacing:-.9px;font-weight:740;gap:11px}
-.privacy{gap:6px;color:#575a70;font-size:14px}
 main{margin:6vh auto 40px}h1,h2,p{margin:0}
 h1{font-size:clamp(29px,4vw,42px);letter-spacing:-.045em;line-height:1.2}h2{font-size:21px;letter-spacing:-.6px;margin-bottom:10px}
 p,small,.drag{color:#65687d}p{margin:10px 0 27px}
@@ -92,6 +91,5 @@ h1{margin-bottom:24px}#settings{margin:0}
 @media(display-mode:standalone){body{padding-bottom:env(safe-area-inset-bottom)}}
 #library{margin-top:22px}
 #saved div{display:flex;justify-content:space-between;border-top:1px solid #e5e6ef}
-#saved button,#connect{font-size:14px;background:transparent;color:#503ace;border:0;padding:12px 0}
+#saved button{font-size:14px;background:transparent;color:#503ace;border:0;padding:12px 0}
 #saved button:last-child{color:#9a3643}
-#connect{width:auto;margin:15px auto}

@@ -14,7 +14,6 @@ function free(){
   file=null;pick.value='';$('name').textContent='';
 }
 function mode(state){
-  $('connect').hidden=state==='busy';
   $('saved').inert=state==='busy';
   $('fileRow').hidden=state==='done';
   $('timeline').hidden=state!=='done';
@@ -80,21 +79,12 @@ async function library(){
 }
 function disconnected(message){
   $('error').textContent=message;
-  $('recovery').hidden=false;
-  $('retry').textContent=pending()?'Продолжить монтаж':'Проверить связь';
+  $('recovery').hidden=!pending();
 }
-$('retry').onclick=async()=>{
-  if(active)return;
-  if(pending())return runJob(pending());
-  try{
-    const r=await fetch('/manifest.webmanifest?check='+Date.now(),{cache:'no-store',redirect:'manual'});
-    if(!r.ok||!(await r.json()).short_name)throw Error();
-    $('error').textContent='Связь восстановлена';$('recovery').hidden=true;
-  }catch{disconnected('Сервер недоступен. Откройте подключение для входа или запуска стенда.')}
+$('retry').onclick=()=>{
+  const job=pending();
+  if(job&&!active)runJob(job);
 };
-$('connect').onclick=()=>location.assign('/?connect='+Date.now());
-if(new URLSearchParams(location.search).has('connect'))history.replaceState(null,'','/');
-
 function reset(message=''){
   openedId=null;
   $('recovery').hidden=true;
@@ -251,14 +241,14 @@ async function runJob(resume){
     }catch{}
     if(job!==active)return;
     active=null;openedId=job.id;finish(archive,meta);
-    if(!saved)disconnected('Не удалось сохранить на устройстве. Скачайте ZIP до закрытия страницы.');
+    if(!saved)disconnected('Не удалось сохранить в браузере. Скачайте ZIP до закрытия страницы.');
   }catch(err){
     if(active!==job)return;
     if(err instanceof TypeError || err.message==='Передача прервалась.'){
       active=null;
       if(!job.id)clearServer(job);
       if(file)mode('chosen');else reset();
-      disconnected(pending()?'Связь прервалась. Монтаж можно продолжить.':'Нет связи с облаком. Проверьте подключение.');
+      disconnected(pending()?'Связь прервалась. Монтаж можно продолжить.':'Сервер недоступен. Попробуйте позже.');
     }else reset(err.message);
   }
 }
