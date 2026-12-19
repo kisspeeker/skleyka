@@ -1,0 +1,10 @@
+*
+!setup.sh
+!requirements.txt
+!assets.sha256
+!edit.py
+!test_captions.py
+!serve_park.py
+!process_video.py
+!web/
+!web/**

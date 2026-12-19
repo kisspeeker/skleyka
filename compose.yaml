@@ -1,0 +1,22 @@
+services:
+  skleyka:
+    build: .
+    platform: linux/amd64
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    shm_size: 4gb
+    volumes:
+      - pending:/app/.pending-results
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/"]
+      interval: 10s
+      start_period: 10s
+      timeout: 5s
+      retries: 3
+volumes:
+  pending:

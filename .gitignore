@@ -13,3 +13,5 @@ __pycache__/
 *.srt
 *.zip
 /.pending-results/
+
+/netbird-root.crt
