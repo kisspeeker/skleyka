@@ -111,6 +111,7 @@ drop.ondrop=e=>{e.preventDefault();drop.ondragleave();choose(e.dataTransfer.file
 $('again').onclick=()=>{choose(original);window.scrollTo(0,0)};
 $('cut').onchange=()=>{$('tuning').hidden=!$('cut').checked};
 $('denoise').onchange=()=>{$('sound').hidden=!$('denoise').checked};
+$('language').onchange=()=>{$('alsoGerman').hidden=$('language').value!=='ru'};
 $('level').onchange=()=>{$('levelSettings').hidden=!$('level').checked};
 $('cancel').onclick=$('clear').onclick=()=>{reset();window.scrollTo(0,0)};
 
@@ -200,7 +201,8 @@ async function runJob(resume){
     player.pause();mode('busy');stage('Подготовка');$('error').textContent='';
     $('progress').scrollIntoView({block:'center'});
     if(!resume){
-      const options={size:file.size,language:$('language').value};
+      const language=$('language').value;
+      const options={size:file.size,language:language==='ru'&&$('mixed').checked?'ru-de':language};
       for(const id of controls)options[id]=+$(id).value;
       for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
       job.token=(await post('begin',JSON.stringify(options))).token;
@@ -266,6 +268,7 @@ for(const id of controls){
 function cleanStart(){
   reset();
   $('settings').reset();
+  $('language').onchange();
   $('tuning').hidden=!$('cut').checked;
   $('sound').hidden=!$('denoise').checked;
   $('levelSettings').hidden=!$('level').checked;

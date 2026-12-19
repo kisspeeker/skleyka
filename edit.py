@@ -52,9 +52,9 @@ def audio(path):
     return np.frombuffer(raw, dtype='<f4')
 
 
-def transcribe(model, samples, language=None):
+def transcribe(model, samples, language=None, hints=None):
     segments, info = model.transcribe(samples, task='transcribe', language=language,
-                                   multilingual=language is None,
+                                   multilingual=language is None, hotwords=hints,
                                    word_timestamps=True, beam_size=3,
                                    condition_on_previous_text=False)
     return [w for seg in segments for w in seg.words or [] if w.word.strip()], info.language
@@ -203,6 +203,97 @@ def caption_words(seq):
     return result
 
 
+# German examples in Russian lessons are often decoded phonetically.
+# Only use these hints in a bilingual context. Never transliterate arbitrary names.
+GERMAN_TERMS = {
+    'аккузатив': 'Akkusativ', 'акузатив': 'Akkusativ', 'датив': 'Dativ',
+    'номинатив': 'Nominativ', 'генитив': 'Genitiv',
+    'гутен морген': 'Guten Morgen', 'гутен таг': 'Guten Tag',
+    'ауф видерзеен': 'auf Wiedersehen', 'филен данк': 'vielen Dank',
+    'данке шён': 'danke schön', 'их бин': 'ich bin', 'их хабе': 'ich habe',
+    'нах хаузе': 'nach Hause', 'нах хауза': 'nach Hause',
+    'цу хаузе': 'zu Hause', 'цу хауза': 'zu Hause',
+    'цур банк': 'zur Bank', 'цу а банк': 'zur Bank',
+    'цур пост': 'zur Post', 'ин ден парк': 'in den Park',
+    'ин айн андерес ланд': 'in ein anderes Land',
+    'ин айне нойе штадт': 'in eine neue Stadt',
+    'ин айна ное штадт': 'in eine neue Stadt',
+    'ин айнен нойен орт': 'in einen neuen Ort',
+}
+for place, spelling in {
+    'кёльн':'Köln', 'кельн':'Köln', 'берлин':'Berlin', 'мюнхен':'München',
+    'гамбург':'Hamburg', 'вин':'Wien', 'дойчланд':'Deutschland',
+    'тойчланд':'Deutschland', 'дойчлянд':'Deutschland', 'франкфурт':'Frankfurt',
+}.items():
+    GERMAN_TERMS['нах '+place] = 'nach '+spelling
+for prep, spelling in {'ин':'in', 'цу':'zu', 'мит':'mit', 'фюр':'für',
+                       'ауф':'auf','нах':'nach','бай':'bei','фон':'von'}.items():
+    for case, name in {'акузатив':'Akkusativ','аккузатив':'Akkusativ',
+                       'акузов':'Akkusativ','датив':'Dativ','датьев':'Dativ',
+                       'дачев':'Dativ','плюздачев':'Dativ'}.items():
+        phrase = prep + (' ' if case.startswith('плюз') else ' плюс ') + case
+        GERMAN_TERMS[phrase] = spelling+' + '+name
+for verb, spelling in {'флигн':'fliegen','флиген':'fliegen','фарен':'fahren'}.items():
+    GERMAN_TERMS['ин айн андерес ланд '+verb] = 'in ein anderes Land '+spelling
+
+
+def german_context(seq):
+    text = ' '.join(w.word for w in seq).casefold()
+    if not re.search('[а-яё]', text):
+        return False
+    markers = set(re.findall(
+        r'\b(?:дойчланд|тойчланд|дойч|акк?узатив|датив|гутен|хаузе|хауза|штадт|'
+        r'akkusativ|dativ|deutsch|deutschland|guten|nach|hause|шпрехен)\b', text))
+    return bool(re.search(r'\bнемецк\w*|по-немецки', text) or len(markers)>=2
+                or re.search(r'\b(?:гутен[ -]морген|нах[ -]хаузе|их[ -]бин)\b',text))
+
+
+def german_examples(seq):
+    words = caption_words(seq)
+    i = 0
+    while i < len(words):
+        # Longest match wins. Keep quotes and punctuation outside the replacement.
+        for end in range(min(len(words), i+5), i, -1):
+            span = words[i:end]
+            if any(b.start-a.end>.45 for a,b in zip(span,span[1:])):
+                continue
+            raw = ' '.join(w.word for w in span)
+            raw = re.sub(r'[»”"] +плюс +[«“"]',' плюс ',raw,flags=re.I)
+            match = re.fullmatch(r'([«“"(]*)([а-яёА-ЯЁ ‑-]+)([»”"),.!?…:;]*)',raw)
+            if not match:
+                continue
+            key = re.sub('[ ‑-]+',' ',match[2].casefold())
+            replacement = GERMAN_TERMS.get(key)
+            if key=='нах' and match[1] and match[3].startswith(('»','”','"')):
+                replacement = 'nach'
+            if not replacement:
+                continue
+            parts = (match[1]+replacement+match[3]).split()
+            if len(parts)==len(span):
+                yield from (CaptionWord(part,w.start,w.end) for part,w in zip(parts,span))
+            else:
+                yield CaptionWord(' '.join(parts),span[0].start,span[-1].end)
+            i = end
+            break
+        else:
+            yield words[i]
+            i += 1
+
+
+def german_hints(seq, force=False):
+    if not force and not german_context(seq):
+        return None
+    terms = dict.fromkeys(term for w in german_examples(seq)
+                          for term in re.findall(r'[A-Za-zÄÖÜäöüß]+',w.word)
+                          if term in GERMAN_VOCAB)
+    if force:
+        return 'По-немецки «Guten Morgen», «nach Hause», «Danke», «ich bin», «in», «zu», «Akkusativ», «Dativ». ' + ' '.join(terms)
+    return ' '.join(terms) or 'Русский и немецкий язык. Deutsch, deutsche Wörter und Sätze.'
+
+
+GERMAN_VOCAB = set(' '.join(GERMAN_TERMS.values()).split())
+
+
 def caption_lines(group):
     text = ' '.join(w.word for w in group)
     text = re.sub(r'\.{3,}(?=[»”")\]]*$)', '…', text)
@@ -223,10 +314,10 @@ def caption_lines(group):
     return min(choices)[1] if choices else None
 
 
-def caption_groups(seq, joins):
+def caption_groups(seq, joins, mixed=False):
     group = []
     last_center = -1
-    for w in caption_words(seq):
+    for w in (german_examples(seq) if mixed else caption_words(seq)):
         center = (w.start+w.end)/2
         crossed = any(last_center < t <= center for t in joins)
         last_center = center
@@ -247,7 +338,7 @@ def caption_groups(seq, joins):
         yield group
 
 
-def captions(seq, duration, path, samples, joins=()):
+def captions(seq, duration, path, samples, joins=(), mixed=False):
     # Refine approximate ASR times only near distinct acoustic phrase boundaries.
     live = np.flatnonzero(np.abs(samples) > .002)
     runs = [part for part in np.split(live, np.flatnonzero(np.diff(live)>.2*RATE)+1)
@@ -259,7 +350,7 @@ def captions(seq, duration, path, samples, joins=()):
         return nearest if abs(t-nearest) <= 320 else t
     prev = 0
     with path.open('w', encoding='utf8') as out:
-        for i, g in enumerate(caption_groups(seq, joins), 1):
+        for i, g in enumerate(caption_groups(seq, joins, mixed), 1):
             start = max(prev, near(round(g[0].start*1000), starts))
             end = min(int(duration*1000), max(start+1, near(round(g[-1].end*1000), ends)))
             if start >= end:
@@ -323,7 +414,7 @@ def main():
                 continue
             if not after:
                 raise SystemExit('В preview не удалось распознать речь.')
-            captions(after, length, tmp/'captions.srt', final_audio)
+            captions(after, length, tmp/'captions.srt', final_audio, mixed=german_context(after))
             for w in lost:
                 notes.append(f'{w.start:.2f} с: проверить слово «{w.word.strip()}».')
             summary = (f'{duration:.3f} → {length:.3f} с, {len(spans)} клип(а), '

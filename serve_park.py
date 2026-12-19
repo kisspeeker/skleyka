@@ -102,7 +102,7 @@ def api(route, token, body):
             opts=json.loads(body)
             size=opts.pop('size')
             language=opts.pop('language','auto')
-            if language not in ('auto','ru','de'): raise ValueError
+            if language not in ('auto','ru','de','ru-de'): raise ValueError
             ranges={'speed':(.5,2),'pause':(.2,3),'keep':(0,1),'strength':(1,40),'gain':(1,20)}
             flags={'cut','denoise','level'}
             for k,v in dict(keep=.15,pause=.35,strength=18,denoise=False,level=True,gain=8).items():

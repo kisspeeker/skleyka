@@ -41,3 +41,17 @@ class TestCaptions(unittest.TestCase):
             self.assertLessEqual(len(block.splitlines()), 2)
             for line in block.splitlines():
                 self.assertTrue(len(line) <= LINE_LIMIT or line == words[5])
+
+class TestMixedSpeech(unittest.TestCase):
+    def test_german_context(self):
+        from edit import german_hints, german_examples
+        def words(text):
+            return [CaptionWord(' '+x,i*.2,i*.2+.19) for i,x in enumerate(text.split())]
+        self.assertIsNone(german_hints(words('Сегодня утром мы были в парке.')))
+        self.assertIsNone(german_hints(words('Русский язык')))
+        seq=words('По-немецки «Гутен Морген», «Цу» плюс «Датив».')
+        self.assertIn('Morgen', german_hints(seq))
+        out=list(german_examples(seq))
+        self.assertEqual(' '.join(w.word for w in out),'По-немецки «Guten Morgen», «zu + Dativ».')
+        self.assertEqual([(w.start,w.end) for w in out],[(w.start,w.end) for w in seq])
+        self.assertEqual(list(german_examples(words('Нахождение')))[0].word,'Нахождение')

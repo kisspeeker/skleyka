@@ -63,6 +63,9 @@ notes = []
 model = None
 before = []
 language = options.get('language') or None
+force_mixed = language == 'ru-de'
+if force_mixed:
+    language = 'ru'
 detected = None
 stage("Читаем аудиодорожку", "FFmpeg")
 x = e.audio(clean or src)[:round(d*e.RATE)]
@@ -138,9 +141,11 @@ if options['level']: sound.unlink()
 audio = e.audio(preview)
 if model:
     stage("Сверяем речь после монтажа", "Whisper Small")
-    after, detected = e.transcribe(model,audio,language)
+    hints = e.german_hints(before, force_mixed) if force_mixed or language is None else None
+    after, detected = e.transcribe(model,audio,language,hints)
+    mixed = force_mixed or (language is None and (bool(hints) or e.german_context(after)))
     if after:
-        e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1])
+        e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1],mixed=mixed)
     notes.extend(f"Проверить слово {w.word.strip()} на {w.start:.2f} с" for w in e.missing(before,after))
 if not (folder/'captions.srt').exists():
     notes.append("Нет распознанных субтитров.")
