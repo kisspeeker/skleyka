@@ -123,6 +123,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         routes={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         routes.update({
+            '/favicon.svg':('favicon.svg','image/svg+xml'),
+            '/favicon.ico':('favicon.ico','image/x-icon'),
             '/manifest.webmanifest':('manifest.webmanifest','application/manifest+json; charset=utf-8'),
             '/sw.js':('sw.js','text/javascript; charset=utf-8'),
             **{'/'+name:(name,'image/png') for name in (
