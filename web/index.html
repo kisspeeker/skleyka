@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f7fb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Склейка">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<title>Склейка · Черновой монтаж</title><link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script></head>
+<body>
+<header><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#5841df"/><path fill="white" d="M7 10h10l-5 16H7zm13 0h9v16H15z"/></svg>Склейка</div>
+<span class="privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>Без истории</span></header>
+<main>
+<h1>Черновой монтаж</h1>
+
+<div class="layout">
+<section class="source">
+<div id="editor">
+<input type="file" id="pick" accept=".mp4,.mov,video/mp4,video/quicktime" hidden>
+<button id="drop">
+<svg width="154" height="113" viewBox="0 0 154 113" aria-hidden="true">
+<g transform="rotate(-12 70 55)"><rect x="24" y="17" width="93" height="67" rx="11" fill="#c3b9ff"/><path d="M33 26h74M33 75h74" stroke="white" stroke-width="4" stroke-dasharray="6 5"/></g>
+<g transform="rotate(7 80 58)"><rect x="40" y="25" width="94" height="67" rx="11" fill="#634cec" stroke="#f8f7ff" stroke-width="4"/><path d="M80 46v25l20-12.5Z" fill="white" stroke="white" stroke-width="3" stroke-linejoin="round"/></g>
+<g fill="#947ff7"><path d="M135 4q0 10 10 10-10 0-10 10 0-10-10-10 10 0 10-10M16 75q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7"/></g></svg>
+<strong>Выбрать видео</strong><span class="drag">или перетащить файл сюда</span>
+<small>MP4 или MOV · до 200 МБ и 5 минут</small>
+</button>
+<div id="chosen" hidden>
+<video playsinline controls preload="metadata" id="player"></video>
+<div id="timeline" hidden>
+<canvas id="wave" width="1200" height="150" tabindex="0" role="slider" aria-label="Перемотка по исходнику. Серым показаны вырезанные участки" aria-valuemin="0"></canvas>
+<div id="jumps"><button id="prev" aria-label="Предыдущий клип"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><span class="key"><span>В монтаже</span><span>Вырезано</span></span><button id="next" aria-label="Следующий клип"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button></div>
+</div>
+<div class="file" id="fileRow"><b id="name"></b><button id="replace">Заменить</button></div>
+</div>
+</div>
+<div id="progress" hidden><div class="spinner"></div><div class="status" aria-live="polite"><h2 id="stage"></h2><span class="model" id="engine" hidden></span></div><button class="plain" id="cancel">Отменить</button></div>
+
+</section>
+<section class="panel">
+<form id="settings" autocomplete="off"><fieldset id="options"><h2>Настройки</h2>
+<label><input type="checkbox" id="cut" checked>Сократить паузы <span class="model">Silero VAD</span></label>
+<div id="tuning">
+<div class="control">
+<label for="pause">Мин. длительность</label>
+<input type="range" aria-label="Мин. длительность" id="pauseRange" min="0.2" max="3" step="0.01" value="0.35">
+<input type="number" id="pause" inputmode="decimal" min="0.2" max="3" step="0.01" value="0.35"><span>с</span></div>
+<div class="control">
+<label for="keep">Обрезать до</label>
+<input type="range" aria-label="Обрезать до" id="keepRange" min="0" max="1" step="0.01" value="0.15">
+<input type="number" id="keep" inputmode="decimal" min="0" max="1" step="0.01" value="0.15"><span>с</span></div>
+</div>
+<div class="line"></div>
+<label><input type="checkbox" id="denoise">Шумоподавление <span class="model">DeepFilterNet</span></label>
+<div id="sound" hidden><div class="control">
+<label for="strength">Снижение шума</label>
+<input type="range" aria-label="Снижение шума" id="strengthRange" min="1" max="40" step="1" value="18">
+<input type="number" id="strength" inputmode="decimal" min="1" max="40" step="1" value="18"><span>дБ</span></div>
+<small>Звук станет моно.</small></div>
+<div class="line"></div>
+<label><input type="checkbox" id="level" checked>Выровнять громкость <span class="model">FFmpeg</span></label>
+<div id="levelSettings"><div class="control">
+<label for="gain">Макс. усиление</label>
+<input type="range" aria-label="Максимальное усиление" id="gainRange" min="1" max="20" step="1" value="20">
+<input type="number" id="gain" inputmode="numeric" min="1" max="20" step="1" value="20"><span>дБ</span></div></div>
+<div class="line"></div><div class="control">
+<label for="speed">Скорость</label>
+<input type="range" aria-label="Скорость" id="speedRange" min="0.5" max="2" step="0.01" value="1">
+<input type="number" id="speed" inputmode="decimal" min="0.5" max="2" step="0.01" value="1"><span>×</span></div>
+<div class="line"></div>
+<div class="auto-caption">Автосубтитры <span class="model">Whisper Small</span></div>
+<button id="go" type="button" class="primary" disabled>Смонтировать <span>→</span></button>
+</fieldset></form>
+<div id="result" hidden>
+<h2>Монтаж готов</h2><p id="stats"></p>
+<a class="primary" id="zip" download="montage.zip">Клипы и видео · ZIP <span>↓</span></a>
+<a class="plain" id="mp4" download="montage.mp4">Скачать видео MP4</a>
+<a class="plain" id="sub" download="captions.srt">Скачать субтитры SRT</a>
+<button class="plain" id="again">Вернуться к настройкам</button><button class="plain" id="clear">Очистить и начать заново</button>
+</div>
+</section></div>
+<p role="alert" id="error"></p>
+</main></body></html>

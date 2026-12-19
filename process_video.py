@@ -1,0 +1,180 @@
+"""Single-use worker. The server supplies a private tmpfs working directory."""
+import json, sys, zipfile
+from pathlib import Path
+from fractions import Fraction
+import edit as e
+
+base = Path.cwd()
+src = base / "source.mov"
+options = json.loads(sys.argv[1])
+
+def stage(message, engine=None):
+    print(f"{message}\t{engine}" if engine else message, flush=True)
+
+# Only the uploaded file needs a forced demuxer. Generated clips and the
+# internally built concat list retain the standard CLI editing pipeline.
+_run = e.run
+def media_run(*args, **kwargs):
+    args = list(args)
+    if src in args:
+        pos = args.index(src) - int(args[0] == "ffmpeg")
+        args[pos:pos] = ["-protocol_whitelist","file","-f","mov",
+                         "-enable_drefs","0","-use_absolute_path","0"]
+    if "libx264" in args:
+        args[-1:-1] = ["-preset","veryfast","-threads","2"]
+    return _run(*args, **kwargs)
+e.run = media_run
+
+def stop(message):
+    stage("!" + message)
+    sys.exit(2)
+
+stage("Проверяем видео")
+try:
+    v,a,d = e.probe(src)
+    fps = Fraction(v["avg_frame_rate"]).limit_denominator(1001)
+except (SystemExit, Exception):
+    stop("Нужен исправный MP4 или MOV со звуком.")
+if not (0.3 <= d <= 300 and 1 <= fps <= 61 and max(e.info(v)) <= 4096
+        and min(e.info(v)) >= 2 and all(x%2==0 for x in e.info(v))):
+    stop("Поддерживаются ролики до 5 минут, до 4K и 60 кадров/с с чётными размерами.")
+if v.get('color_transfer') in ('smpte2084','arib-std-b67'):
+    stop("Для сохранения цвета экспортируйте HDR-видео в SDR и повторите.")
+clean = None
+if options['denoise']:
+    stage("Подготавливаем звук", "FFmpeg")
+    raw = base/'voice.wav'
+    dest = base/'clean'
+    dest.mkdir()
+    clean = dest/raw.name
+    # Mono 48 kHz speech, align the model look-ahead and pad its final window.
+    try:
+        e.ff('-i',src,'-map','0:a:0','-af','aresample=48000:async=1:first_pts=0,apad=pad_dur=0.15',
+             '-t', d+.15, '-ar',48000,'-ac',1,'-c:a','pcm_s16le',raw)
+        stage("Убираем фоновый шум", "DeepFilterNet")
+        e.run(e.ROOT/'bin/deep-filter','-D','-a',options['strength'],'-o',dest,raw)
+        raw.unlink()
+        if not clean.is_file(): raise OSError()
+    except (OSError,e.subprocess.CalledProcessError):
+        stop("Не удалось очистить звук. Отключите шумоподавление и повторите.")
+speed = options['speed']
+spans = [(0,d)]
+notes = []
+model = None
+before = []
+stage("Читаем аудиодорожку", "FFmpeg")
+x = e.audio(clean or src)[:round(d*e.RATE)]
+stage("Находим речь", "Silero VAD")
+speech = [(s['start']/e.RATE,min(s['end']/e.RATE,d)) for s in
+          e.get_speech_timestamps(x,e.VadOptions(min_silence_duration_ms=160,speech_pad_ms=0))]
+if speech:
+    stage("Распознаём слова", "Whisper Small")
+    model = e.WhisperModel(str(e.ROOT/'work/model'), device='cpu', compute_type='int8',
+                           cpu_threads=2, local_files_only=True)
+    before = e.words(model,x)
+    if not any(w.probability>.45 and w.start<b and w.end>a for w in before for a,b in speech):
+        model = None
+if not model and options['cut']:
+    stop("Речь не найдена. Для монтажа без речи отключите сокращение пауз.")
+
+def cuts(pre,post):
+    # Word timestamps can cover silence. In tight mode use VAD for timing,
+    # refining boundaries in quiet recordings by looking at 10 ms windows.
+    frame=e.RATE//100
+    rms=e.np.mean(e.np.pad(x,(0,-len(x)%frame)).reshape(-1,frame)**2,axis=1)
+    audible=rms>1e-5
+    intervals=[]
+    for start,end in speech:
+        lo,hi=round(start*100),round(end*100)
+        nearby=audible[max(0,lo-20):hi+20]
+        if len(nearby) and nearby.mean()<.92:
+            hits=e.np.flatnonzero(audible[lo:hi])+lo
+            if len(hits):
+                left,right=int(hits[0]),int(hits[-1])+1
+                while left>max(0,lo-20) and audible[left-1]: left-=1
+                while right<min(len(audible),hi+20) and audible[right]: right+=1
+                start,end=left/100,min(d,right/100)
+        intervals.append((start,end))
+    result = []
+    for s,t in sorted(intervals):
+        if not result or s-result[-1][1]>max(options['pause'],pre+post):
+            result.append([s,t])
+        else:
+            result[-1][1]=max(result[-1][1],t)
+    return e.pad_spans(result, d, speed, pre, post)
+
+if options['cut']:
+    # The control targets the gap on the output timeline. Keep the original
+    # 7:8 split, leaving slightly more room for the ending of the word.
+    padding = options['keep'] * speed
+    pre = padding * 7 / 15
+    post = padding - pre
+    spans = cuts(pre,post)
+if not spans or len(spans)>180:
+    stop("Слишком много фрагментов. Увеличьте порог паузы.")
+folder = base / 'render'
+(folder/'clips').mkdir(parents=True)
+sound = clean
+if options['level']:
+    stage("Выравниваем громкость", "FFmpeg")
+    sound = base/'leveled.wav'
+    # One gain envelope for the full recording. Keep detection independent
+    # of gain. Couple stereo channels and leave headroom for AAC.
+    factor = 10 ** (options['gain']/20)
+    filters = ('aresample=48000:async=1:first_pts=0,'
+               f'dynaudnorm=f=150:g=7:p=0.84:m={factor}:r=0.16:b=1:t=0.004:n=1,'
+               'alimiter=limit=0.84:level=false:latency=true,apad')
+    try:
+        e.ff('-i',clean or src,'-map','0:a:0','-af',filters,'-t',d,
+             '-ar',48000,'-ac',1 if clean or a.get('channels')==1 else 2,
+             '-c:a','pcm_s24le',sound)
+    except e.subprocess.CalledProcessError:
+        stop("Не удалось выровнять громкость.")
+stage("Собираем клипы", "FFmpeg")
+preview,length,lengths = e.render(src,folder,spans,speed,fps,sound)
+if options['level']: sound.unlink()
+audio = e.audio(preview)
+if model:
+    stage("Сверяем речь после монтажа", "Whisper Small")
+    after = e.words(model,audio)
+    if after:
+        e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1])
+    notes.extend(f"Проверить слово {w.word.strip()} на {w.start:.2f} с" for w in e.missing(before,after))
+if not (folder/'captions.srt').exists():
+    notes.append("Нет распознанных субтитров.")
+src.unlink()
+if clean: clean.unlink()
+stage("Готовим архив")
+summary = f"{d:.2f} → {length:.2f} с, скорость {speed:g}×"
+review = [summary]
+if options['level']: review.append(f"Выравнивание громкости · до +{options['gain']} дБ")
+if clean: review.append(f"DeepFilterNet · до {options['strength']} дБ · моно")
+if options['cut']:
+    review.append(f"Между фразами · порог {options['pause']} с, оставить {options['keep']} с\nНачало до 0,2 с, конец до 0,4 с")
+
+review.append("Интервалы исходного видео в секундах")
+review += [f"{i:03d}   {s:.3f} – {t:.3f}" for i,(s,t) in enumerate(spans,1)]
+review += list(dict.fromkeys(notes))
+(folder/'review.txt').write_text('\n'.join(review),encoding="utf8")
+files = [preview, folder/'review.txt']
+if (folder/'captions.srt').exists(): files.append(folder/'captions.srt')
+files.extend(sorted((folder/'clips').glob('*.mp4')))
+if sum(f.stat().st_size for f in files)>500*1024**2:
+    stop("Архив больше 500 МБ. Выберите ролик короче.")
+meta = dict(duration=round(length,2),original=d,count=len(spans),
+            check=bool(notes),files={},
+            spans=[[float(a),float(b)] for a,b in spans],
+            lengths=lengths,noise=options['denoise'])
+# Fixed-size summary of peak levels for a clickable timeline in the browser.
+peaks = e.np.array([e.np.max(e.np.abs(chunk),initial=0)
+                    for chunk in e.np.array_split(audio,480)])
+meta['peaks'] = e.np.rint(100*e.np.sqrt(peaks/max(float(peaks.max()),1e-7))).astype(int).tolist()
+with zipfile.ZipFile('result.zip','w',compression=zipfile.ZIP_STORED) as archive:
+    for f in files:
+        name = f.relative_to(folder).as_posix()
+        archive.write(f,name)
+        if name in ('preview.mp4','captions.srt'):
+            meta['files'][name] = [archive.fp.tell()-f.stat().st_size, archive.fp.tell()]
+        f.unlink()
+meta['size']=Path('result.zip').stat().st_size
+Path('meta.json').write_text(json.dumps(meta))

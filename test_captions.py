@@ -1,0 +1,43 @@
+"""Regression checks for the SRT shared by preview and export."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import numpy as np
+
+from edit import CaptionWord, LINE_LIMIT, captions
+
+
+def screens(parts, joins=()):
+    words = [CaptionWord(part, i*.25, i*.25+.2) for i, part in enumerate(parts)]
+    with TemporaryDirectory() as folder:
+        path = Path(folder)/'test.srt'
+        captions(words, len(words)*.25, path, np.zeros(16000), joins)
+        return ['\n'.join(block.splitlines()[2:])
+                for block in path.read_text(encoding='utf8').strip().split('\n\n')]
+
+
+class TestCaptions(unittest.TestCase):
+    def test_sentence_endings(self):
+        self.assertEqual(screens([' Он', ' сказал', ' «Привет.»', ' Да?', ' Да!', ' Ну...', ' 3.14.']),
+                         ['Он сказал «Привет»', 'Да?', 'Да!', 'Ну…', '3.14'])
+
+    def test_preposition(self):
+        self.assertEqual(screens('Переносим эту фразу на новую строку.'.split()),
+                         ['Переносим эту фразу\nна новую строку'])
+
+    def test_pieces_and_join(self):
+        self.assertEqual(screens([' Кое', '-то', ' сде', 'лал', ' ролик', '.'], [0.95]),
+                         ['Кое-то сделал', 'ролик'])
+
+    def test_long_speech(self):
+        words = ('Этот текст нужно перенести на несколько экранов без потери слов '
+                 'и без разрыва слов через дефис где-нибудь в середине строки').split()
+        words.insert(5, 'Я'*(LINE_LIMIT+1))
+        blocks = screens([' '+word for word in words])
+        self.assertEqual(' '.join(blocks).split(), words)
+        self.assertIn(words[5], blocks)
+        for block in blocks:
+            self.assertLessEqual(len(block.splitlines()), 2)
+            for line in block.splitlines():
+                self.assertTrue(len(line) <= LINE_LIMIT or line == words[5])
