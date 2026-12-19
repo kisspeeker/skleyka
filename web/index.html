@@ -49,7 +49,8 @@
 <div class="control">
 <label for="speed">Скорость</label>
 <input type="range" aria-label="Скорость" id="speedRange" min="0.5" max="2" step="0.01" value="1">
-<input type="text" id="speed" inputmode="decimal" enterkeyhint="done" value="1"><button type="button" class="restore" aria-label="Сбросить — Скорость" title="Вернуть исходное значение" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.3 8"/></svg></button></div>
+<button type="button" class="restore" aria-label="Сбросить — Скорость" title="Вернуть исходное значение" disabled>Сброс</button>
+<input type="text" id="speed" inputmode="decimal" enterkeyhint="done" value="1"></div>
 <div class="auto-caption"><label for="language">Язык речи</label>
 <select id="language"><option value="auto">Авто</option><option value="ru">Русский</option><option value="de">Немецкий</option></select> <span class="model">Whisper Small</span></div>
 <label id="alsoGerman" hidden><input type="checkbox" id="mixed">Немецкие вставки</label>
@@ -59,25 +60,29 @@
 <div class="control">
 <label for="pause">Мин. длительность, с</label>
 <input type="range" aria-label="Мин. длительность, с" id="pauseRange" min="0.2" max="3" step="0.01" value="0.35">
-<input type="text" id="pause" inputmode="decimal" enterkeyhint="done" value="0.35"><button type="button" class="restore" aria-label="Сбросить — Мин. длительность" title="Вернуть исходное значение" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.3 8"/></svg></button></div>
+<button type="button" class="restore" aria-label="Сбросить — Мин. длительность" title="Вернуть исходное значение" disabled>Сброс</button>
+<input type="text" id="pause" inputmode="decimal" enterkeyhint="done" value="0.35"></div>
 <div class="control">
 <label for="keep">Обрезать до, с</label>
 <input type="range" aria-label="Обрезать до, с" id="keepRange" min="0" max="1" step="0.01" value="0.15">
-<input type="text" id="keep" inputmode="decimal" enterkeyhint="done" value="0.15"><button type="button" class="restore" aria-label="Сбросить — Обрезать до" title="Вернуть исходное значение" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.3 8"/></svg></button></div>
+<button type="button" class="restore" aria-label="Сбросить — Обрезать до" title="Вернуть исходное значение" disabled>Сброс</button>
+<input type="text" id="keep" inputmode="decimal" enterkeyhint="done" value="0.15"></div>
 </div>
 <div class="line"></div>
 <label><input type="checkbox" id="denoise">Шумоподавление <span class="model">DeepFilterNet</span></label>
 <div id="sound" hidden><div class="control">
 <label for="strength">Снижение шума, дБ</label>
 <input type="range" aria-label="Снижение шума, дБ" id="strengthRange" min="1" max="40" step="1" value="18">
-<input type="text" id="strength" inputmode="numeric" enterkeyhint="done" value="18"><button type="button" class="restore" aria-label="Сбросить — Снижение шума" title="Вернуть исходное значение" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.3 8"/></svg></button></div>
+<button type="button" class="restore" aria-label="Сбросить — Снижение шума" title="Вернуть исходное значение" disabled>Сброс</button>
+<input type="text" id="strength" inputmode="numeric" enterkeyhint="done" value="18"></div>
 <small>Звук станет моно.</small></div>
 <div class="line"></div>
 <label><input type="checkbox" id="level" checked>Выровнять громкость <span class="model">FFmpeg</span></label>
 <div id="levelSettings"><div class="control">
 <label for="gain">Макс. усиление, дБ</label>
 <input type="range" aria-label="Максимальное усиление" id="gainRange" min="1" max="20" step="1" value="8">
-<input type="text" id="gain" inputmode="numeric" enterkeyhint="done" value="8"><button type="button" class="restore" aria-label="Сбросить — Макс. усиление" title="Вернуть исходное значение" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.3 8"/></svg></button></div></div>
+<button type="button" class="restore" aria-label="Сбросить — Макс. усиление" title="Вернуть исходное значение" disabled>Сброс</button>
+<input type="text" id="gain" inputmode="numeric" enterkeyhint="done" value="8"></div></div>
 <button id="go" type="button" class="primary" disabled>Смонтировать <span>→</span></button>
 </fieldset></form>
 <div id="result" hidden>

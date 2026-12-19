@@ -40,13 +40,13 @@ header,main{width:min(1120px,93%)}main{margin-top:3.5vh}
 .layout{grid-template-columns:minmax(0,1.24fr) minmax(430px,1fr);align-items:start}
 .source{position:sticky;top:16px}#drop{min-height:317px}
 .panel{padding:22px 26px}#tuning{margin:0}
-.control{display:grid;grid-template-columns:150px minmax(0,1fr) 66px 36px;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+.control{display:grid;grid-template-columns:150px minmax(0,1fr) 54px 66px;gap:8px;align-items:center;margin:6px 0;font-size:14px}
 .control label,#tuning .control label{color:#252640;font-weight:500;cursor:default;padding:0}
 .control input[type=text],input[type=range]{width:100%;min-width:0;cursor:pointer}
 .control input[type=text]{border:1px solid #d9dbe8;height:36px;border-radius:9px;padding:4px 3px 4px 7px;font:inherit;font-size:16px;color:#28283c;text-align:center;cursor:text}
 input:invalid{border-color:#b72d4d}input[type=range]{height:28px}
-.restore{display:grid;place-items:center;color:#5640d0;width:100%;height:40px;border-radius:10px}
-.restore:disabled{color:#adb0c2;cursor:default}
+.restore{font-size:13px;font-weight:500;display:grid;place-items:center;color:#5640d0;width:100%;height:40px;border-radius:10px}
+.restore:disabled{visibility:hidden}
 .restore:enabled:hover{background:#efedff}
 .control label{display:block}
 #sound small{display:block}.line{margin:9px 0}#tuning label{font-size:15px}
@@ -105,7 +105,7 @@ h1{margin-bottom:24px}#settings{margin:0}
 
 .control input[type=range]{margin:0}
 @media(max-width:780px){
-  .control{grid-template-columns:1fr 72px 40px;gap:0 8px;font-size:16px}
+  .control{grid-template-columns:1fr 54px 72px;gap:0 8px;font-size:16px}
   .control input[type=range]{grid-column:1/-1;grid-row:2;height:40px}
   .control input[type=text],.auto-caption select{height:40px;font-size:16px}
   .auto-caption label{font-size:16px}
