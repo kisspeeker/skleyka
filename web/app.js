@@ -375,24 +375,32 @@ $('wave').onkeydown=ev=>{
 player.ontimeupdate=player.onseeked=player.onloadedmetadata=draw;
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  const sw=navigator.serviceWorker;
-  let controlled=!!sw.controller, edited=false;
+  const build=document.documentElement.dataset.build;
+  let edited=false,checking=false;
   $('settings').addEventListener('input',()=>{edited=true});
-  sw.addEventListener('controllerchange',()=>{
-    // A fresh installation needs no reload. Never discard unsaved work.
-    if(controlled&&!edited&&!active&&!pending()&&!original&&!chart&&!file&&
-       !$('error').textContent&&!$('settings').contains(document.activeElement)){
-      location.reload();
-    }
-    controlled=true;
-  });
-  sw.register('/sw.js',{updateViaCache:'none'}).then(reg=>{
-    const check=()=>{
-      if(!document.hidden&&navigator.onLine&&!reg.installing)reg.update().catch(()=>{});
-    };
-    check();
-    document.addEventListener('visibilitychange',check);
-    window.addEventListener('online',check);
-    window.addEventListener('pageshow',e=>{if(e.persisted)check()});
-  }).catch(error=>console.warn('Склейка доступна в браузере',error));
+  const idle=()=>!document.hidden&&!edited&&!active&&!pending()&&!original&&!chart&&!file&&
+    !$('error').textContent&&!$('settings').contains(document.activeElement);
+  async function check(){
+    if(checking||!navigator.onLine||document.hidden)return;
+
+    checking=true;
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),8000);
+    try{
+      const res=await fetch('/?check='+Date.now(),{cache:'no-store',redirect:'error',signal:controller.signal});
+      if(!res.ok)return;
+      const version=(await res.text()).match(/<html lang="ru" data-build="([a-f0-9]{20})"/)?.[1];
+      if(version&&version!==build){
+        await install(version).catch(()=>{});
+        if(idle())location.replace('/?v='+version);
+      }
+    }catch{}finally{clearTimeout(timer);checking=false}
+  }
+  const install=version=>navigator.serviceWorker.register('/sw.js?v='+version,{updateViaCache:'none'});
+  if(navigator.onLine)install(build).catch(()=>{});
+  document.addEventListener('visibilitychange',check);
+  window.addEventListener('online',check);
+  window.addEventListener('pageshow',check);
+  window.addEventListener('focus',check);
+  if(location.search.startsWith('?v=')||location.search.startsWith('?fresh='))history.replaceState(null,'','/');
 }

@@ -175,9 +175,9 @@ class Handler(BaseHTTPRequestHandler):
         if not entry: return self.reply(404,{})
         web=ROOT/'web'
         data=(web/entry[0]).read_bytes()
-        if entry[0]=='sw.js':
+        if entry[0] in ('sw.js','index.html'):
             # Changing any shell file triggers a new worker and an isolated cache.
-            digest=hashlib.sha256(data)
+            digest=hashlib.sha256((web/'sw.js').read_bytes())
             for asset in ('index.html','style.css','app.js','favicon.svg','favicon.ico','manifest.webmanifest'):
                 digest.update(hashlib.sha256((web/asset).read_bytes()).digest())
             data=data.replace(b'__BUILD__',digest.hexdigest()[:20].encode())
