@@ -52,11 +52,16 @@ def audio(path):
     return np.frombuffer(raw, dtype='<f4')
 
 
-def words(model, samples):
-    segments, _ = model.transcribe(samples, task='transcribe', multilingual=True,
+def transcribe(model, samples, language=None):
+    segments, info = model.transcribe(samples, task='transcribe', language=language,
+                                   multilingual=language is None,
                                    word_timestamps=True, beam_size=3,
                                    condition_on_previous_text=False)
-    return [w for seg in segments for w in seg.words or [] if w.word.strip()]
+    return [w for seg in segments for w in seg.words or [] if w.word.strip()], info.language
+
+
+def words(model, samples):
+    return transcribe(model, samples)[0]
 
 
 def pad_spans(intervals, duration, speed, pre, post):

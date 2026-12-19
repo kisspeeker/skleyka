@@ -101,15 +101,18 @@ def api(route, token, body):
             if current: return 409,{'error':'Уже идёт монтаж. Завершите его в другой вкладке или дождитесь очистки.'}
             opts=json.loads(body)
             size=opts.pop('size')
+            language=opts.pop('language','auto')
+            if language not in ('auto','ru','de'): raise ValueError
             ranges={'speed':(.5,2),'pause':(.2,3),'keep':(0,1),'strength':(1,40),'gain':(1,20)}
             flags={'cut','denoise','level'}
-            for k,v in dict(keep=.15,pause=.35,strength=18,denoise=False,level=True,gain=20).items():
+            for k,v in dict(keep=.15,pause=.35,strength=18,denoise=False,level=True,gain=8).items():
                 opts.setdefault(k,v)
             if (type(size)!=int or not 0<size<=LIMIT or set(opts)!=set(ranges)|flags
                 or any(type(opts[k])!=bool for k in flags)
                 or any(type(opts[k]) not in (int,float) or not lo<=opts[k]<=hi
                        for k,(lo,hi) in ranges.items())):
                 raise ValueError
+            if language!='auto': opts['language']=language
             current=Job(size,opts)
             return 200,{'token':current.token}
         if re.fullmatch('[a-f0-9]{64}',token):

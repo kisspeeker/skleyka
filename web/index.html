@@ -18,6 +18,8 @@
 <main>
 <h1>Черновой монтаж</h1>
 
+<p role="alert" id="error"></p>
+<div id="recovery" hidden><button class="plain" id="retry">Продолжить монтаж</button></div>
 <div class="layout">
 <section class="source">
 <div id="editor">
@@ -66,25 +68,24 @@
 <label><input type="checkbox" id="level" checked>Выровнять громкость <span class="model">FFmpeg</span></label>
 <div id="levelSettings"><div class="control">
 <label for="gain">Макс. усиление</label>
-<input type="range" aria-label="Максимальное усиление" id="gainRange" min="1" max="20" step="1" value="20">
-<input type="number" id="gain" inputmode="numeric" min="1" max="20" step="1" value="20"><span>дБ</span></div></div>
+<input type="range" aria-label="Максимальное усиление" id="gainRange" min="1" max="20" step="1" value="8">
+<input type="number" id="gain" inputmode="numeric" min="1" max="20" step="1" value="8"><span>дБ</span></div></div>
 <div class="line"></div><div class="control">
 <label for="speed">Скорость</label>
 <input type="range" aria-label="Скорость" id="speedRange" min="0.5" max="2" step="0.01" value="1">
 <input type="number" id="speed" inputmode="decimal" min="0.5" max="2" step="0.01" value="1"><span>×</span></div>
 <div class="line"></div>
-<div class="auto-caption">Автосубтитры <span class="model">Whisper Small</span></div>
+<div class="auto-caption"><label for="language">Язык речи</label>
+<select id="language"><option value="auto">Авто</option><option value="ru">Русский</option><option value="de">Немецкий</option></select> <span class="model">Whisper Small</span></div>
 <button id="go" type="button" class="primary" disabled>Смонтировать <span>→</span></button>
 </fieldset></form>
 <div id="result" hidden>
 <h2>Монтаж готов</h2><p id="stats"></p>
-<a class="primary" id="zip" download="montage.zip">Клипы и видео · ZIP <span>↓</span></a>
-<a class="plain" id="mp4" download="montage.mp4">Скачать видео MP4</a>
-<a class="plain" id="sub" download="captions.srt">Скачать субтитры SRT</a>
+<a class="primary" id="zip" target="_blank" rel="noopener" download="montage.zip">Клипы и видео · ZIP <span>↓</span></a>
+<a class="plain" id="mp4" target="_blank" rel="noopener" download="montage.mp4">Скачать видео MP4</a>
+<a class="plain" id="sub" target="_blank" rel="noopener" download="captions.srt">Скачать субтитры SRT</a>
 <button class="plain" id="again">Вернуться к настройкам</button><button class="plain" id="clear">Новый монтаж</button>
 </div>
 </section></div>
-<p role="alert" id="error"></p>
-<div id="recovery" hidden><button class="plain" id="retry">Продолжить монтаж</button></div>
 <section id="library" hidden><h2>Сохранённые монтажи</h2><div id="saved"></div></section>
 </main></body></html>

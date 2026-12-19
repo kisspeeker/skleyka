@@ -93,3 +93,9 @@ h1{margin-bottom:24px}#settings{margin:0}
 #saved div{display:flex;justify-content:space-between;border-top:1px solid #e5e6ef}
 #saved button{font-size:14px;background:transparent;color:#503ace;border:0;padding:12px 0}
 #saved button:last-child{color:#9a3643}
+#error:empty{display:none}
+#error{scroll-margin-top:16px;margin:0 0 14px}
+#recovery{margin-bottom:20px}
+#retry{width:auto;margin:0}
+.auto-caption{gap:8px;flex-wrap:wrap}
+.auto-caption select{min-width:0;padding:7px}

@@ -62,6 +62,8 @@ spans = [(0,d)]
 notes = []
 model = None
 before = []
+language = options.get('language') or None
+detected = None
 stage("Читаем аудиодорожку", "FFmpeg")
 x = e.audio(clean or src)[:round(d*e.RATE)]
 stage("Находим речь", "Silero VAD")
@@ -71,7 +73,7 @@ if speech:
     stage("Распознаём слова", "Whisper Small")
     model = e.WhisperModel(str(e.ROOT/'work/model'), device='cpu', compute_type='int8',
                            cpu_threads=2, local_files_only=True)
-    before = e.words(model,x)
+    before, detected = e.transcribe(model,x,language)
     if not any(w.probability>.45 and w.start<b and w.end>a for w in before for a,b in speech):
         model = None
 if not model and options['cut']:
@@ -136,7 +138,7 @@ if options['level']: sound.unlink()
 audio = e.audio(preview)
 if model:
     stage("Сверяем речь после монтажа", "Whisper Small")
-    after = e.words(model,audio)
+    after, detected = e.transcribe(model,audio,language)
     if after:
         e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1])
     notes.extend(f"Проверить слово {w.word.strip()} на {w.start:.2f} с" for w in e.missing(before,after))
@@ -161,7 +163,7 @@ if (folder/'captions.srt').exists(): files.append(folder/'captions.srt')
 files.extend(sorted((folder/'clips').glob('*.mp4')))
 if sum(f.stat().st_size for f in files)>500*1024**2:
     stop("Архив больше 500 МБ. Выберите ролик короче.")
-meta = dict(duration=round(length,2),original=d,count=len(spans),
+meta = dict(language=detected,duration=round(length,2),original=d,count=len(spans),
             check=bool(notes),files={},
             spans=[[float(a),float(b)] for a,b in spans],
             lengths=lengths,noise=options['denoise'])

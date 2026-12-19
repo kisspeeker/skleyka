@@ -30,6 +30,9 @@ function clearServer(job){
   if(!job?.token)return Promise.resolve();
   return fetch('/clear',{method:'POST',headers:{'X-Edit':'1','X-Job':job.token},body:'',keepalive:true}).catch(()=>{});
 }
+new MutationObserver(()=>{
+  if($('error').textContent)$('error').scrollIntoView({block:'start'});
+}).observe($('error'),{childList:true});
 const pendingKey='skleyka.pending';
 let openedId=null;
 function pending(){
@@ -114,16 +117,20 @@ $('cancel').onclick=$('clear').onclick=()=>{reset();window.scrollTo(0,0)};
 function finish(archive,meta){
   free();mode('done');$('again').hidden=!original;
   const slice=(name,type)=>archive.slice(...meta.files[name],type);
-  $('zip').href=link(archive);
-  player.src=$('mp4').href=link(slice('preview.mp4','video/mp4'));
+  // Keep playable media separate from binary download links for mobile Safari.
+  const download=blob=>link(blob.slice(0,blob.size,'application/octet-stream'));
+  $('zip').href=download(archive);
+  const video=slice('preview.mp4','video/mp4');
+  player.src=link(video);
+  $('mp4').href=download(video);
   $('sub').hidden=!meta.files['captions.srt'];
-  if(!$('sub').hidden)$('sub').href=link(slice('captions.srt','application/x-subrip'));
+  if(!$('sub').hidden)$('sub').href=download(slice('captions.srt','application/x-subrip'));
   if(!$('sub').hidden){
     const url=player.src;
     slice('captions.srt','text/plain').text().then(text=>{
       if(url!==player.src)return;
       const track=document.createElement('track');
-      track.kind='subtitles';track.label='Субтитры';track.srclang='ru';
+      track.kind='subtitles';track.label='Субтитры';track.srclang=meta.language||'und';
       const vtt='WEBVTT\n\n'+text.replace(/(\d\d:\d\d:\d\d),(\d{3})/g,'$1.$2');
       track.src=link(new Blob([vtt],{type:'text/vtt'}));
       player.append(track);track.track.mode='showing';
@@ -198,7 +205,7 @@ async function runJob(resume){
     player.pause();mode('busy');stage('Подготовка');$('error').textContent='';
     $('progress').scrollIntoView({block:'center'});
     if(!resume){
-      const options={size:file.size};
+      const options={size:file.size,language:$('language').value};
       for(const id of controls)options[id]=+$(id).value;
       for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
       job.token=(await post('begin',JSON.stringify(options))).token;
