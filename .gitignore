@@ -12,3 +12,4 @@ __pycache__/
 *.mov
 *.srt
 *.zip
+/.pending-results/

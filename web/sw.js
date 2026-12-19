@@ -1,9 +1,27 @@
-// No caching of private pages, API responses, or user media.
-self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-  if (event.request.mode !== 'navigate' || url.origin !== self.location.origin || url.pathname !== '/') return;
-  event.respondWith(fetch(event.request).catch(() => new Response(
-    '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Склейка</title><main style="font:17px system-ui;margin:15vh 8vw;color:#202134"><h1>Склейка</h1><p>Для монтажа требуется подключение к облаку.</p><a href="/">Повторить</a></main></html>',
-    {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}}
-  )));
+// Cache only the public application code. Exports live separately in IndexedDB.
+const VERSION='skleyka-shell-1';
+const files=['/','/style.css','/app.js','/favicon.svg','/favicon.ico','/manifest.webmanifest?v=3'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  const cache=await caches.open(VERSION);
+  await Promise.all(files.map(async path=>{
+    const res=await fetch(path,{redirect:'error',cache:'no-store'});
+    if(!res.ok || (path==='/' ? !(await res.clone().text()).includes('id="library"')
+      : res.headers.get('content-type')?.includes('text/html')))throw Error('Unavailable');
+    await cache.put(path,res);
+  }));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  for(const key of await caches.keys())if(key.startsWith('skleyka-shell-')&&key!==VERSION)await caches.delete(key);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+  const req=event.request,url=new URL(req.url);
+  if(req.method!=='GET'||url.origin!==location.origin)return;
+  const key=url.pathname+url.search;
+  if(!files.includes(key))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(VERSION);
+    return await cache.match(key)||fetch(req);
+  })());
 });

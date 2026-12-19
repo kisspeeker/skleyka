@@ -90,3 +90,8 @@ h1{margin-bottom:24px}#settings{margin:0}
 
 #jumps svg{display:block;pointer-events:none}
 @media(display-mode:standalone){body{padding-bottom:env(safe-area-inset-bottom)}}
+#library{margin-top:22px}
+#saved div{display:flex;justify-content:space-between;border-top:1px solid #e5e6ef}
+#saved button,#connect{font-size:14px;background:transparent;color:#503ace;border:0;padding:12px 0}
+#saved button:last-child{color:#9a3643}
+#connect{width:auto;margin:15px auto}

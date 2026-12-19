@@ -14,6 +14,8 @@ function free(){
   file=null;pick.value='';$('name').textContent='';
 }
 function mode(state){
+  $('connect').hidden=state==='busy';
+  $('saved').inert=state==='busy';
   $('fileRow').hidden=state==='done';
   $('timeline').hidden=state!=='done';
   $('editor').hidden=state==='busy';
@@ -29,9 +31,75 @@ function clearServer(job){
   if(!job?.token)return Promise.resolve();
   return fetch('/clear',{method:'POST',headers:{'X-Edit':'1','X-Job':job.token},body:'',keepalive:true}).catch(()=>{});
 }
+const pendingKey='skleyka.pending';
+let openedId=null;
+function pending(){
+  try{return JSON.parse(localStorage.getItem(pendingKey))}catch{return null}
+}
+function forget(job){
+  if(job?.token && pending()?.token===job.token)localStorage.removeItem(pendingKey);
+}
+function storeResult(action,key,value){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('skleyka',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('exports');
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const db=request.result;
+      const tx=db.transaction('exports',action.startsWith('get')?'readonly':'readwrite');
+      const store=tx.objectStore('exports');
+      const op=action==='put'?store.put(value,key):action==='getAllKeys'?store.getAllKeys():store[action](key);
+      tx.oncomplete=()=>resolve(op.result);
+      tx.onabort=()=>reject(tx.error);
+      db.close();
+    };
+  });
+}
+async function library(){
+  const keys=await storeResult('getAllKeys');
+  $('library').hidden=!keys.length;
+  $('saved').replaceChildren();
+  for(const id of keys.reverse()){
+    const row=document.createElement('div'),open=document.createElement('button'),del=document.createElement('button');
+    open.textContent=new Date(id).toLocaleString('ru-RU');
+    open.onclick=async()=>{
+      if(active)return;
+      const item=await storeResult('get',id);
+      if(active||!item)return;
+      reset();openedId=id;finish(item.archive,item.meta);
+    };
+    del.textContent='Удалить';
+    del.onclick=async()=>{
+      if(!confirm('Удалить этот монтаж с устройства?'))return;
+      await storeResult('delete',id);
+      if(openedId===id&&!active)reset();
+      await library();
+    };
+    row.append(open,del);$('saved').append(row);
+  }
+}
+function disconnected(message){
+  $('error').textContent=message;
+  $('recovery').hidden=false;
+  $('retry').textContent=pending()?'Продолжить монтаж':'Проверить связь';
+}
+$('retry').onclick=async()=>{
+  if(active)return;
+  if(pending())return runJob(pending());
+  try{
+    const r=await fetch('/manifest.webmanifest?check='+Date.now(),{cache:'no-store',redirect:'manual'});
+    if(!r.ok||!(await r.json()).short_name)throw Error();
+    $('error').textContent='Связь восстановлена';$('recovery').hidden=true;
+  }catch{disconnected('Сервер недоступен. Откройте подключение для входа или запуска стенда.')}
+};
+$('connect').onclick=()=>location.assign('/?connect='+Date.now());
+if(new URLSearchParams(location.search).has('connect'))history.replaceState(null,'','/');
+
 function reset(message=''){
+  openedId=null;
+  $('recovery').hidden=true;
   const job=active;active=null;
-  if(job){job.abort.abort();clearServer(job)}
+  if(job){job.abort.abort();forget(job);clearServer(job)}
   original=null;free();mode('empty');$('error').textContent=message;
 }
 function choose(f){
@@ -52,9 +120,9 @@ $('cut').onchange=()=>{$('tuning').hidden=!$('cut').checked};
 $('denoise').onchange=()=>{$('sound').hidden=!$('denoise').checked};
 $('level').onchange=()=>{$('levelSettings').hidden=!$('level').checked};
 $('cancel').onclick=$('clear').onclick=()=>{reset();window.scrollTo(0,0)};
-window.addEventListener('pagehide',()=>reset());
+
 function finish(archive,meta){
-  free();mode('done');
+  free();mode('done');$('again').hidden=!original;
   const slice=(name,type)=>archive.slice(...meta.files[name],type);
   $('zip').href=link(archive);
   player.src=$('mp4').href=link(slice('preview.mp4','video/mp4'));
@@ -85,11 +153,16 @@ function finish(archive,meta){
     (count?'\nВырезано: '+count+' '+noun+' · '+fmt(removed)+' с':'');
   if(meta.noise)$('stats').textContent+=' · Звук очищен';
 }
-go.onclick=async()=>{
-  if(!file||active)return;
-  for(const id of controls)if(!$(id).reportValidity())return;
-  if(player.duration>300){$('error').textContent='Максимальная длительность видео — 5 минут.';return}
-  const job=active={abort:new AbortController()};
+go.onclick=()=>runJob(pending());
+async function runJob(resume){
+  if(active)return;
+  if(!resume){
+    if(!file)return;
+    for(const id of controls)if(!$(id).reportValidity())return;
+    if(player.duration>300){$('error').textContent='Максимальная длительность видео — 5 минут.';return}
+  }
+  const job=active={abort:new AbortController(),...resume};
+  $('recovery').hidden=true;
   const stage=message=>{
     const [label,engine='']=message.split('\t');
     $('stage').textContent=label;
@@ -97,25 +170,56 @@ go.onclick=async()=>{
     $('engine').hidden=!engine;
   };
   async function post(path,body=''){
-    const response=await fetch('/'+path,{method:'POST',body,signal:job.abort.signal,
-      headers:{'X-Edit':'1','X-Job':job.token||''},cache:'no-store'});
-    if(!response.ok){
-      const problem=await response.json().catch(()=>({}));
-      throw Error(problem.error||'Не удалось обработать запрос.');
+    let response;
+    for(let attempt=0;attempt<4;attempt++){
+      const controller=new AbortController();
+      const stop=()=>controller.abort();
+      job.abort.signal.addEventListener('abort',stop,{once:true});
+      const timer=setTimeout(stop,path==='status'||path==='begin'?12000:90000);
+      try{
+        if(job.abort.signal.aborted)throw new TypeError();
+        response=await fetch('/'+path,{method:'POST',body,redirect:'manual',signal:controller.signal,
+          headers:{'X-Edit':'1','X-Job':job.token||''},cache:'no-store'});
+        if(response.status<500)break;
+      }catch{
+        if(job.abort.signal.aborted||attempt===3||path==='begin'||path==='part')throw new TypeError();
+      }finally{
+        clearTimeout(timer);
+        job.abort.signal.removeEventListener('abort',stop);
+      }
+      if(path==='begin'||path==='part')break;
+      stage('Восстанавливаем связь');
+      await new Promise(r=>setTimeout(r,1000*2**attempt));
     }
-    return path==='result'?response.blob():response.json();
+    if(response.status===404&&response.headers.get('content-type')?.includes('application/json')){
+      forget(job);throw Error('Задание больше недоступно. Выберите ролик заново.');
+    }
+    if(!response.ok || !response.headers.get('content-type')?.includes(path==='result'?'application/octet-stream':'application/json')){
+      if(response.status===409||response.status===400){
+        const problem=await response.json().catch(()=>({}));
+        throw Error(problem.error||'Проверьте параметры монтажа.');
+      }
+      throw new TypeError('Offline');
+    }
+    try{return await (path==='result'?response.blob():response.json())}catch{throw new TypeError()}
   }
   const chunk=4*1024*1024;
   try{
     player.pause();mode('busy');stage('Подготовка');$('error').textContent='';
     $('progress').scrollIntoView({block:'center'});
-    const options={size:file.size};
-    for(const id of controls)options[id]=+$(id).value;
-    for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
-    job.token=(await post('begin',JSON.stringify(options))).token;
-    for(let i=0;i<file.size;i+=chunk){
-      stage('Загрузка · '+Math.round(i/file.size*100)+'%');
-      await post('part',file.slice(i,i+chunk,'application/octet-stream'));
+    if(!resume){
+      const options={size:file.size};
+      for(const id of controls)options[id]=+$(id).value;
+      for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
+      job.token=(await post('begin',JSON.stringify(options))).token;
+      for(let i=0;i<file.size;i+=chunk){
+        stage('Загрузка · '+Math.round(i/file.size*100)+'%');
+        if(i+chunk>=file.size){
+          job.id=Date.now();
+          try{localStorage.setItem(pendingKey,JSON.stringify({token:job.token,id:job.id}))}catch{}
+        }
+        await post('part',file.slice(i,i+chunk,'application/octet-stream'));
+      }
     }
     free();stage('Проверяем видео');
     let meta;
@@ -123,6 +227,7 @@ go.onclick=async()=>{
       await new Promise(resolve=>setTimeout(resolve,850));
       if(active!==job)return;
       const state=await post('status');
+      if(state.uploading)throw Error('Загрузка прервалась. Выберите ролик заново.');
       if(state.stage.startsWith('!'))throw Error(state.stage.slice(1));
       stage(state.stage);meta=state.meta;
     }
@@ -133,12 +238,30 @@ go.onclick=async()=>{
       if(part.size!==Math.min(chunk,meta.size-i))throw Error('Передача прервалась.');
       parts.push(part);
     }
-    job.token=null; // The server clears the job when reading the final block.
-    if(job===active){active=null;finish(new Blob(parts,{type:'application/zip'}),meta)}
+    if(job!==active)return;
+    const archive=new Blob(parts,{type:'application/zip'});
+    stage('Сохраняем на устройстве');
+    let saved=false;
+    try{
+      await storeResult('put',job.id,{archive,meta});
+      saved=true;
+      forget(job);
+      clearServer(job);
+      library().catch(()=>{});
+    }catch{}
+    if(job!==active)return;
+    active=null;openedId=job.id;finish(archive,meta);
+    if(!saved)disconnected('Не удалось сохранить на устройстве. Скачайте ZIP до закрытия страницы.');
   }catch(err){
-    if(active===job)reset(err instanceof TypeError?'Нет соединения с сервером.':err.message);
+    if(active!==job)return;
+    if(err instanceof TypeError || err.message==='Передача прервалась.'){
+      active=null;
+      if(!job.id)clearServer(job);
+      if(file)mode('chosen');else reset();
+      disconnected(pending()?'Связь прервалась. Монтаж можно продолжить.':'Нет связи с облаком. Проверьте подключение.');
+    }else reset(err.message);
   }
-};
+}
 
 const controls=['speed','pause','keep','strength','gain'];
 const fmt=n=>n.toFixed(2).replace('.',',');
@@ -156,9 +279,13 @@ function cleanStart(){
   $('levelSettings').hidden=!$('level').checked;
 }
 $('settings').onsubmit=event=>event.preventDefault();
-window.addEventListener('pageshow',cleanStart);
+
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 cleanStart();
+library().catch(()=>{$('error').textContent='Локальное хранилище недоступно.'});
+if(pending()&&navigator.onLine)runJob(pending());
+else if(pending())disconnected('Монтаж можно продолжить при подключении к сети.');
+window.addEventListener('online',()=>{if(!active&&pending()&&!$('recovery').hidden)runJob(pending())});
 
 function makeChart(meta){
   let total=0;

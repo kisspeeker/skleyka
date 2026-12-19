@@ -1,12 +1,35 @@
-"""Private one-job preview. All media stays in the worker's temporary RAM disk."""
-import json, os, re, secrets, signal, subprocess, tempfile, threading, time
+"""Private one-job preview. Inputs stay in RAM. Unconfirmed exports expire after a day."""
+import hashlib, shutil, json, os, re, secrets, signal, subprocess, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
 CHUNK=4*1024**2
 LIMIT=200*1024**2
-# No lifetime limit while a tab is polling. Reap disconnected workers.
+OUTBOX=ROOT/'.pending-results'
+OUTBOX.mkdir(mode=0o700,exist_ok=True)
+TTL=86400
+
+def result_dir(token):
+    return OUTBOX/hashlib.sha256(token.encode()).hexdigest()
+
+def archive_job(job):
+    target=result_dir(job.token)
+    with tempfile.TemporaryDirectory(dir=OUTBOX) as tmp:
+        folder=Path(tmp)
+        shutil.copyfile(job.path/'result.zip',folder/'result.zip')
+        (folder/'meta.json').write_text(json.dumps(job.meta))
+        folder.rename(target)
+    job.clear()
+
+def read_part(folder,meta,body):
+    offset=int(body)
+    if not 0<=offset<meta['size']: return 400,{}
+    with (folder/'result.zip').open('rb') as f:
+        f.seek(offset)
+        return 200,f.read(CHUNK)
+
+last_sweep=0
 IDLE_SECONDS=60
 lock=threading.RLock()
 current=None
@@ -33,6 +56,7 @@ class Job:
         if current is self: current=None
 
     def start(self):
+        self.deadline=time.monotonic()+3600
         self.process=subprocess.Popen(
             [str(ROOT/'.venv/bin/python'),str(ROOT/'process_video.py'),json.dumps(self.options)],
             cwd=self.path, stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -54,8 +78,19 @@ class Job:
             else:
                 self.meta=json.loads((self.path/'meta.json').read_text())
 
+                try:
+                    archive_job(self)
+                except OSError:
+                    self.deadline=time.monotonic()+TTL
+
 def expire():
+    global last_sweep
     with lock:
+        if time.monotonic()-last_sweep>60 or not last_sweep:
+            last_sweep=time.monotonic()
+            for folder in OUTBOX.iterdir():
+                if folder.is_dir() and time.time()-folder.stat().st_mtime>=TTL:
+                    shutil.rmtree(folder,ignore_errors=True)
         if current and time.monotonic()>=current.deadline: current.clear()
 
 def api(route, token, body):
@@ -77,16 +112,26 @@ def api(route, token, body):
                 raise ValueError
             current=Job(size,opts)
             return 200,{'token':current.token}
+        if re.fullmatch('[a-f0-9]{64}',token):
+            folder=result_dir(token)
+            if folder.is_dir():
+                if route=='/clear':
+                    shutil.rmtree(folder)
+                    return 200,{}
+                if time.time()-folder.stat().st_mtime<TTL:
+                    meta=json.loads((folder/'meta.json').read_text())
+                    if route=='/status': return 200,{'stage':'Монтаж готов','meta':meta}
+                    if route=='/result': return read_part(folder,meta,body)
         j=current
         if not j or not secrets.compare_digest(token,j.token):
             return 404,{'error':'Соединение прервано. Выберите файл заново.'}
-        if not j.stage.startswith('!'):
+        if not j.process and not j.stage.startswith('!'):
             j.deadline=time.monotonic()+IDLE_SECONDS
         if route=='/clear':
             j.clear()
             return 200,{}
         if route=='/status':
-            return 200,{'stage':j.stage,'meta':j.meta}
+            return 200,{'stage':j.stage,'meta':j.meta,'uploading':not j.process}
         if route=='/part' and not j.process and body and j.offset+len(body)<=j.size:
             try:
                 with (j.path/'source.mov').open('ab') as f: f.write(body)
@@ -97,15 +142,8 @@ def api(route, token, body):
                 raise
             return 200,{'offset':j.offset}
         if route=='/result' and j.meta:
-            offset=int(body)
-            if 0<=offset<j.meta['size']:
-                with (j.path/'result.zip').open('rb') as f:
-                    f.seek(offset)
-                    block=f.read(CHUNK)
-                if offset+len(block)==j.meta['size']:
-                    j.clear()
-                return 200,block
-        raise ValueError
+            return read_part(j.path,j.meta,body)
+        return 400,{}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
