@@ -117,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control','private, no-store')
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; manifest-src 'self'; worker-src 'self'; style-src 'self'; media-src blob:; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; manifest-src 'self'; worker-src 'self'; style-src 'self'; media-src blob:; connect-src 'self'; img-src 'self' data: https://raw.githubusercontent.com/kisspeeker/skleyka/ade4b4e76162e57897b3b391dc3b5b9969a3d72b2ae6508b57270ea978710efd/web/; base-uri 'none'; form-action 'none'")
         self.end_headers()
         if self.command!='HEAD': self.wfile.write(data)
     def do_GET(self):
