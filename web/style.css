@@ -79,7 +79,7 @@ h1{margin-bottom:24px}#settings{margin:0}
 #timeline{margin-top:12px}
 .source:has(#timeline:not([hidden])){position:static}
 
-.status{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
+.status{display:grid;justify-items:center;grid-template-rows:auto 24px;align-items:center;gap:8px}
 .status h2,.status .model{margin:0}
 .key,.key span{display:flex;align-items:center;gap:6px}
 .key{gap:14px;font-size:13px;color:#585b73}
