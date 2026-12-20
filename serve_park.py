@@ -1,4 +1,4 @@
-"""Private one-job preview. Temporary files use RAM or private scratch space. Completed exports are retained until explicitly deleted."""
+"""Private queued preview. Temporary files use RAM or private scratch space. Completed exports are retained until explicitly deleted."""
 import capcloud
 import notifications
 import hashlib, shutil, json, os, re, secrets, signal, subprocess, tempfile, threading, time
@@ -49,7 +49,21 @@ def read_part(folder,meta,body):
 
 IDLE_SECONDS=60
 lock=threading.RLock()
+jobs={}
+waiting=[]
 current=None
+
+def dispatch():
+    global current
+    while current is None and waiting:
+        job=waiting.pop(0)
+        current=job
+        try:
+            job.start()
+        except OSError:
+            job.stage='!Не удалось запустить монтаж'
+            job.deadline=time.monotonic()+60
+            current=None
 
 class Job:
     def __init__(self, size, options):
@@ -70,10 +84,13 @@ class Job:
             try: os.killpg(self.process.pid,signal.SIGKILL)
             except ProcessLookupError: pass
             self.process.wait()
-        self.directory.cleanup()
+        jobs.pop(self.token,None)
+        if self in waiting: waiting.remove(self)
         if current is self: current=None
+        self.directory.cleanup()
 
     def start(self):
+        self.stage="Подготовка"
         self.deadline=float("inf")
         self.process=subprocess.Popen(
             [str(ROOT/'.venv/bin/python'),str(ROOT/'process_video.py'),json.dumps(self.options)],
@@ -83,32 +100,40 @@ class Job:
         threading.Thread(target=self.monitor,daemon=True).start()
 
     def monitor(self):
+        global current
         for line in self.process.stdout:
             self.stage=line.strip()
         code=self.process.wait()
         with lock:
             if self is not current: return
+            current=None
+            if not code:
+                try:
+                    self.meta=json.loads((self.path/'meta.json').read_text())
+                    if not (self.path/'result.zip').is_file(): code=1
+                except (OSError,ValueError): code=1
             if code:
+                self.meta=None
                 self.directory.cleanup()
                 if not self.stage.startswith('!'):
                     self.stage='!Монтаж не завершён · Проверьте формат или выберите более короткий ролик'
                 self.deadline=min(self.deadline,time.monotonic()+20)
             else:
-                self.meta=json.loads((self.path/'meta.json').read_text())
-
                 self.meta['uploaded']=self.size
                 try:
                     archive_job(self)
                 except OSError:
                     self.meta['temporary']=True
 
+            dispatch()
         if not code and self.subscription:
             notifications.send(PUSH_KEY,self.subscription)
 
 def expire():
     with lock:
-        if current and time.monotonic()>=current.deadline:
-            current.clear()
+        for job in list(jobs.values()):
+            if time.monotonic()>=job.deadline: job.clear()
+        dispatch()
         if current and current.process and current.process.poll() is None and not available(current.path):
             # Leave room for the OS and expose the error to the returning client.
             current.stage='!Недостаточно свободного места для монтажа на сервере'
@@ -120,7 +145,8 @@ def api(route, token, body, offset=None):
     with lock:
         expire()
         if route=='/begin':
-            if current: return 409,{'error':'Уже идёт монтаж · Завершите его в другой вкладке или дождитесь очистки'}
+            if sum(j.offset<j.size for j in jobs.values())>=2:
+                return 429,{'error':'Ожидание загрузки'}
             opts=json.loads(body)
             sub=opts.pop('subscription',None)
             if sub is not None: notifications.validate(sub)
@@ -137,33 +163,37 @@ def api(route, token, body, offset=None):
                        for k,(lo,hi) in ranges.items())):
                 raise ValueError
             if language!='auto': opts['language']=language
-            if size>available(scratch(size)):
+            target=scratch(size)
+            reserved=sum(j.size-j.offset for j in jobs.values() if j.path.parent==target)
+            if size+reserved>available(target):
                 return 507,{'error':'На сервере недостаточно места для загрузки видео'}
-            current=Job(size,opts)
-            current.subscription=sub
-            return 200,{'token':current.token}
+            job=Job(size,opts)
+            job.subscription=sub
+            jobs[job.token]=job
+            return 200,{'token':job.token}
         if re.fullmatch('[a-f0-9]{64}',token):
             folder=result_dir(token)
             if folder.is_dir():
                 # Older clients send /clear automatically after saving locally.
                 if route=='/clear': return 200,{}
-                if route=='/delete':
+                if route in ('/delete','/cancel'):
                     shutil.rmtree(folder)
                     return 200,{}
                 meta=json.loads((folder/'meta.json').read_text())
                 if route=='/part': return 409,{'offset':meta.get('uploaded')}
                 if route=='/status': return 200,{'stage':'Монтаж готов','meta':meta}
                 if route=='/result': return read_part(folder,meta,body)
-        j=current
+        j=jobs.get(token)
         if not j or not secrets.compare_digest(token,j.token):
             return 404,{'error':'Соединение прервано · Выберите файл заново'}
-        if not j.process and not j.stage.startswith('!'):
+        if j.offset<j.size and route=='/part':
             j.deadline=time.monotonic()+IDLE_SECONDS
-        if route=='/clear':
+        if route in ('/clear','/cancel'):
             j.clear()
+            dispatch()
             return 200,{}
         if route=='/status':
-            return 200,{'stage':j.stage,'meta':j.meta,'uploading':not j.process,'offset':j.offset}
+            return 200,{'stage':j.stage,'meta':j.meta,'uploading':j.offset<j.size,'offset':j.offset}
         if route=='/part' and offset is not None and int(offset)!=j.offset:
             return 409,{'offset':j.offset,'error':'Позиция загрузки изменилась'}
         if route=='/part' and not j.process and body and j.offset+len(body)<=j.size:
@@ -173,7 +203,11 @@ def api(route, token, body, offset=None):
             try:
                 with (j.path/'source.mov').open('ab') as f: f.write(body)
                 j.offset+=len(body)
-                if j.offset==j.size: j.start()
+                if j.offset==j.size:
+                    j.deadline=float('inf')
+                    j.stage='В очереди'
+                    waiting.append(j)
+                    dispatch()
             except Exception:
                 j.clear()
                 raise
@@ -262,4 +296,4 @@ if __name__=='__main__':
     try: server.serve_forever()
     finally:
         with lock:
-            if current: current.clear()
+            for job in list(jobs.values()): job.clear()

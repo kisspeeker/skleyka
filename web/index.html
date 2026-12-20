@@ -21,7 +21,7 @@
 <h1>Черновой монтаж</h1>
 
 <p role="alert" id="error"></p>
-<div id="recovery" hidden><button class="plain" id="retry">Продолжить монтаж</button></div>
+<section id="queue" hidden><h2>Монтажи</h2><small id="hint"></small><div id="tasks"></div></section>
 <div class="layout">
 <section class="source">
 <div id="editor">
@@ -43,7 +43,6 @@
 <div class="file" id="fileRow"><b id="name"></b><button id="replace">Заменить</button></div>
 </div>
 </div>
-<div id="progress" hidden><div class="spinner"></div><div class="status" aria-live="polite"><h2 id="stage"></h2><span class="model" id="engine" hidden></span></div><small id="background" role="status"></small><button class="plain" id="cancel">Отменить</button></div>
 
 </section>
 <section class="panel">
