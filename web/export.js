@@ -10,6 +10,35 @@ function clearCapcut(){
 }
 function prepareCapcut(archive,meta){
   const button=$('capcut'),note=$('capcutNote');
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  if(ios){
+    const video=archive.slice(...meta.files['preview.mp4'],'video/mp4');
+    const data={files:[new File([video],'montage.mp4',{type:video.type})]};
+    function download(){
+      const a=document.createElement('a');
+      a.href=player.src;
+      a.download='montage.mp4';
+      a.target='_blank';
+      a.rel='noopener';
+      a.click();
+    }
+    button.textContent='Поделиться MP4';
+    button.onclick=async function shareAction(){
+      try{
+        if(!navigator.share || !navigator.canShare?.(data))return download();
+        // iOS requires a direct user gesture before opening the share sheet.
+        await navigator.share(data);
+      }catch(error){
+        if(error.name==='AbortError' || button.onclick!==shareAction)return;
+        note.hidden=false;
+        note.textContent='Не удалось открыть меню iOS';
+        button.textContent='Скачать MP4';
+        button.onclick=download;
+      }
+    };
+    return;
+  }
   button.textContent='Открыть в CapCut';
   button.onclick=async()=>{
     if(!confirm('Отправить смонтированное видео и субтитры в CapCut? Видео будет доступно всем, у кого есть ссылка на него'))return;
