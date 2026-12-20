@@ -52,6 +52,7 @@ function storeResult(action,key,value){
 async function library(){
   const keys=await storeResult('getAllKeys');
   $('library').hidden=!keys.length;
+  updateQueue();
   $('saved').replaceChildren();
   for(const id of keys.reverse()){
     const row=document.createElement('div'),open=document.createElement('button'),del=document.createElement('button');
@@ -152,7 +153,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const prefix='skleyka.job.';
 function remember(job){
   const {id,name,token}=job;
-  try{localStorage.setItem(prefix+id,JSON.stringify({id,name,token}));job.persisted=true}catch{}
+  try{localStorage.setItem(prefix+id,JSON.stringify({id,name,token}));job.persisted=true}catch{job.persisted=false}
 }
 function forget(job){
   try{
@@ -161,10 +162,10 @@ function forget(job){
   }catch{}
 }
 function updateQueue(){
-  $('queue').hidden=!tasks.size;
+  $('queue').hidden=!tasks.size&&$('library').hidden;
   const loading=[...tasks.values()].some(j=>j.source&&!j.failed);
   $('hint').textContent=loading?'Не закрывайте приложение во время загрузки':
-    [...tasks.values()].some(j=>!j.persisted&&!j.failed)?'Оставьте приложение открытым':'';
+    [...tasks.values()].some(j=>j.persisted===false&&!j.failed)?'Не удалось сохранить доступ к монтажу — не закрывайте приложение':'';
 }
 function removeTask(job){
   forget(job);
@@ -410,7 +411,7 @@ try{
   const records=Object.keys(localStorage).filter(k=>k.startsWith(prefix)||k===pendingKey);
   for(const key of records){
     const job=JSON.parse(localStorage.getItem(key));
-    if(job?.token&&job.id&&!tasks.has(job.id))enqueue(job);
+    if(job?.token&&job.id&&!tasks.has(job.id))enqueue({...job,persisted:true});
   }
 }catch{}
 function resumePending(){

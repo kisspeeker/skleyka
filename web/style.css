@@ -72,7 +72,7 @@ h1{margin-bottom:24px}#settings{margin:0}
 
 .auto-caption{display:flex;align-items:center;padding:8px 0;color:#55596a;font-size:14px}
 .model{margin-left:auto;padding:3px 8px;background:#eff0f2;color:#585c65;font-size:12px;font-weight:500;line-height:1.45;white-space:nowrap;border-radius:6px}
-@media(max-width:380px){.model{font-size:11px;padding:3px 6px}#options>label{font-size:14px}}
+@media(max-width:380px){.model{font-size:11px;padding:3px 6px}details>label{font-size:14px}}
 
 
 
@@ -88,7 +88,12 @@ h1{margin-bottom:24px}#settings{margin:0}
 
 #jumps svg{display:block;pointer-events:none}
 @media(display-mode:standalone){body{padding-bottom:env(safe-area-inset-bottom)}}
-#library{margin-top:22px}
+#tasks:not(:empty)+#library{margin-top:16px}
+#options details{margin-top:12px;border-top:1px solid #ebecf2}
+#options summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;padding:16px 2px 8px;font-weight:600;list-style:none}
+#options summary::-webkit-details-marker{display:none}
+#options summary::after{content:"";width:8px;height:8px;border:solid #656980;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 5px 4px 12px}
+#options details[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
 #library small{display:block;margin:6px 0 14px}
 #saved div{display:flex;justify-content:space-between;border-top:1px solid #e5e6ef}
 #saved button{font-size:14px;background:transparent;color:#503ace;border:0;padding:12px 0}
