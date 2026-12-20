@@ -1,32 +1,111 @@
-# iPhone через NetBird Cloud
+# Windows и iPhone через NetBird
 
-NetBird работает на Windows и iPhone. Контейнерам не нужны ключи NetBird. Для монтажа ноутбук должен быть включён, Docker Desktop и NetBird запущены.
+Для работы только на ноутбуке достаточно первых двух шагов
 
-## Доступ
+## 1. Windows 11 x64
 
-1. В NetBird Cloud добавьте ноутбук в группу `homelab-skleyka`, а iPhone в `homelab-clients`. Проверьте, что оба устройства в одной сети NetBird.
-2. Разрешите TCP 8443 от `homelab-clients` к `homelab-skleyka`. Проверьте остальные политики, включая Default. Если они уже разрешают доступ всем, отдельное правило его не ограничит. Сохраните нужные разрешения других устройств перед изменением общих правил.
-3. В папке проекта создайте файл `.env`. Укажите IPv4 ноутбука из NetBird Peers вместо примера. Не используйте 0.0.0.0, адрес Wi-Fi или публичный IP.
+Пропустите уже установленные компоненты
 
-```dotenv
-NETBIRD_IP=100.80.10.20
+В PowerShell от администратора
+
+```powershell
+wsl --install --no-distribution
+winget install -e --id Git.Git
+winget install -e --id Docker.DockerDesktop
 ```
 
-## Запуск в PowerShell
+Перезагрузите Windows и запустите Docker Desktop с WSL 2 и Linux-контейнерами
+
+## 2. Запуск в обычном PowerShell
+
+Первая сборка скачает модели
+
+```powershell
+Set-Location $HOME
+git clone https://github.com/kisspeeker/skleyka.git
+Set-Location "$HOME\skleyka"
+docker compose up -d --build --wait
+Start-Process 'http://127.0.0.1:3000/'
+```
+
+## 3. Приватная сеть
+
+1. Подключите ноутбук и iPhone к одной сети [NetBird Cloud](https://app.netbird.io/)
+2. В Peers добавьте ноутбук в группу `homelab-skleyka`, а iPhone в `homelab-clients`
+3. В Access Control разрешите TCP 8443 от `homelab-clients` к `homelab-skleyka`
+4. Проверьте Default и другие политики — широкие разрешения сохраняют доступ посторонних устройств
+5. Скопируйте NetBird IPv4 ноутбука из Peers
+
+У Склейки нет встроенной авторизации — не открывайте порты на роутере
+
+## 4. HTTPS через Caddy
+
+В папке проекта создайте `.env` с адресом NetBird ноутбука
+
+```powershell
+$meshIP = Read-Host 'NetBird IPv4 ноутбука'
+if (Test-Path .env) { notepad.exe .env } else { "NETBIRD_IP=$meshIP" | Set-Content .env -Encoding ascii }
+```
+
+Если открылся Блокнот, сохраните строку `NETBIRD_IP=100.80.10.20` со своим IP
+
+Используйте только IP NetBird — привязка к `0.0.0.0` откроет порт на всех интерфейсах
 
 ```powershell
 docker compose -f compose.yaml -f compose.netbird.yaml up -d --build --wait
 docker compose -f compose.yaml -f compose.netbird.yaml cp https:/data/caddy/pki/authorities/local/root.crt ./netbird-root.crt
+curl.exe --cacert ./netbird-root.crt -I "https://${meshIP}:8443/"
+Write-Output "https://${meshIP}:8443/"
 ```
 
-Caddy создаёт локальный центр сертификации. Передайте на iPhone только свой `netbird-root.crt` по доверенному каналу. Закрытый ключ остаётся в томе Docker. Установка доверенного корневого сертификата позволяет ему подтверждать и другие сайты. Если у вас уже есть HTTPS-прокси с доверенным сертификатом, можно использовать его вместо Caddy и направить на 127.0.0.1:3000 с того же хоста.
+Если сертификат ещё не создан, повторите копирование через несколько секунд
 
-Откройте сертификат на iPhone и установите профиль в настройках. Затем включите доверие в «Основные» → «Об этом устройстве» → «Доверие сертификатам». В Safari откройте `https://100.80.10.20:8443` со своим IP и добавьте страницу на экран «Домой».
+Проверьте ответ HTTP 200
 
-Без NetBird адрес должен быть недоступен. Не открывайте порт на роутере. Если Windows блокирует соединение, проверьте адрес привязки и разрешайте входящий TCP 8443 только от нужных NetBird-адресов. Встроенной авторизации у приложения нет.
+## 5. iPhone
 
-## Обновление и остановка
+1. Передайте по доверенному каналу только свой `netbird-root.crt`
+2. Откройте сертификат и установите профиль в Настройки → Основные → VPN и управление устройством
+3. Включите доверие в Основные → Об этом устройстве → Доверие сертификатам
+4. Включите NetBird и откройте адрес из последней команды в Safari
+5. Выберите Поделиться → На экран «Домой»
+6. Запустите с иконки и разрешите уведомления при первом монтаже на iOS 16.4+
+7. Проверьте в частной вкладке Safari, что без NetBird адрес недоступен
 
-После `git pull --ff-only` повторите команду запуска. Для остановки выполните `docker compose -f compose.yaml -f compose.netbird.yaml down`. Флаг `-v` удалит тома с сертификатами и недокачанными результатами.
+Корневой сертификат может подтверждать и другие сайты — храните закрытый ключ только в Docker
 
-История остаётся в браузере отдельно для каждого адреса и устройства. Скачайте нужные архивы до перехода с другого стенда.
+## 6. Эксплуатация
+
+- Держите ноутбук включённым без сна, с запущенными Docker Desktop и NetBird
+- Перед закрытием PWA дождитесь окончания всех загрузок
+- Перед обновлением или остановкой дождитесь завершения очереди
+- История привязана к браузеру и адресу — скачайте важные ZIP перед сменой стенда
+
+Обновление из папки проекта
+
+```powershell
+git pull --ff-only
+docker compose -f compose.yaml -f compose.netbird.yaml up -d --build --wait
+```
+
+Остановка с сохранением архивов и сертификатов
+
+```powershell
+docker compose -f compose.yaml -f compose.netbird.yaml down
+```
+
+Без NetBird используйте `docker compose up -d --build --wait` и `docker compose down`
+
+Флаг `down -v` удалит тома с архивами и сертификатами
+
+## Если нет связи
+
+```powershell
+netbird status
+docker compose -f compose.yaml -f compose.netbird.yaml ps
+docker compose -f compose.yaml -f compose.netbird.yaml logs --tail 30 https
+```
+
+При смене NetBird IP повторите шаг 4
+
+Если мешает брандмауэр Windows, разрешите входящий TCP 8443 только от NetBird IP телефона
