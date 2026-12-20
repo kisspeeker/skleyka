@@ -64,7 +64,7 @@ self.addEventListener('message',event=>{
 
 self.addEventListener('push',event=>{
   event.waitUntil(self.registration.showNotification('Монтаж готов',{
-    body:'Открыть Склейку',icon:'/icon-192.png'
+    body:'Откройте Склейку для скачивания',icon:'/icon-192.png'
   }));
 });
 self.addEventListener('notificationclick',event=>{

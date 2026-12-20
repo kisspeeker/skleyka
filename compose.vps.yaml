@@ -1,0 +1,15 @@
+# Optional overlay for a shared x86-64 VPS with 4 vCPU and 8 GiB RAM.
+services:
+  skleyka:
+    cpus: ${SKLEYKA_CPUS:-3}
+    mem_limit: ${SKLEYKA_MEMORY:-5g}
+    # scratch() then uses the pending volume. tmpfs would count against mem_limit.
+    shm_size: 64m
+    environment:
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"

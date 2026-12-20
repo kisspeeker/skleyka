@@ -255,7 +255,7 @@ class CaptionWord(NamedTuple):
     end: float
 
 
-LINE_LIMIT = 32
+LINE_LIMIT = 22
 CONNECTORS = set(('в во к ко у о об обо с со по за на от до из из-за для при без под над '
                   'перед через про между и а но или что как чтобы не ни это '
                   'a an the to and or of in for with der die das ein eine und mit zu').split())
@@ -266,19 +266,32 @@ def caption_words(seq):
     # Whisper may split a single word into several timestamped pieces.
     spaced = any(w.word[:1].isspace() for w in seq)
     result = []
+    straight = german = pending = False
     for w in seq:
         part = ' '.join(w.word.split())
         if not part:
             continue
-        if result and ((spaced and not w.word[0].isspace()
+        part = re.sub(r'([«„]) +', r'\1', part)
+        part = re.sub(r' +([»”])', r'\1', part)
+        closing = (part.startswith('"') and straight) or (part.startswith('“') and german)
+        if part.count('"') % 2:
+            straight = not straight
+        for mark in part:
+            if mark == '„':
+                german = True
+            elif mark in '“”':
+                german = False
+        opening = part.startswith(('«','„','“','"')) and not closing
+        if result and (pending or closing or (spaced and not opening and not w.word[0].isspace()
                         and w.start-result[-1].end <= .45
                         and not SENTENCE_END.search(result[-1].word))
                        or part[0] in ',.!?…:;»”)]‑' or (part.startswith('-') and len(part)>1)
-                       or result[-1].word.endswith(('«', '“', '(', '[', '‑', '-'))):
+                       or result[-1].word.endswith(('(', '[', '‑', '-'))):
             prev = result[-1]
             result[-1] = CaptionWord(prev.word+part, prev.start, w.end)
         else:
             result.append(CaptionWord(part, w.start, w.end))
+        pending = opening and len(part)==1
     return result
 
 
@@ -448,6 +461,10 @@ def captions(seq, duration, path, samples, joins=(), mixed=False):
             if start >= end:
                 raise RuntimeError('Метка субтитров за пределами видео')
             text = caption_lines(g)
+            # An editor can wrap an oversized word again after importing SRT.
+            if any(len(line)>LINE_LIMIT for line in text.splitlines()):
+                text = re.sub(r'([«„“"])(?=\w)', r'\1'+'\u2060', text)
+                text = re.sub(r'(?<=\w)([»”“"])', '\u2060'+r'\1', text)
             print(i, f'{stamp(start)} --> {stamp(end)}', text,
                   '', sep='\n', file=out)
             prev = end

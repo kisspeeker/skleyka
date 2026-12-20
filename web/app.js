@@ -348,7 +348,7 @@ async function runJob(job){
     if(stopped())return;
     const parts=[];
     for(let i=0;i<meta.size;i+=chunk){
-      stage('Получаем результат '+Math.floor(i/meta.size*100)+'%');
+      stage('Скачиваем монтаж · '+Math.floor(i/meta.size*100)+'%');
       const part=await post('result',String(i));
       if(part.size!==Math.min(chunk,meta.size-i))throw new TypeError();
       parts.push(part);

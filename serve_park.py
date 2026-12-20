@@ -1,4 +1,5 @@
 """Private queued preview. Temporary files use RAM or private scratch space. Completed exports are retained until explicitly deleted."""
+import fcntl
 import capcloud
 import notifications
 import hashlib, shutil, json, os, re, secrets, signal, subprocess, tempfile, threading, time
@@ -27,9 +28,23 @@ def scratch(size):
 def result_dir(token):
     return OUTBOX/hashlib.sha256(token.encode()).hexdigest()
 
+def claim_storage():
+    """One server per volume. Only incomplete jobs use these reserved names."""
+    handle=(OUTBOX/'.server.lock').open('a')
+    try:
+        fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        for path in OUTBOX.iterdir():
+            if (re.fullmatch(r'(splice|packing)-[a-z0-9_]{8}',path.name)
+                    and not path.is_symlink() and path.is_dir()):
+                shutil.rmtree(path)
+    except Exception:
+        handle.close()
+        raise
+    return handle
+
 def archive_job(job):
     target=result_dir(job.token)
-    with tempfile.TemporaryDirectory(dir=OUTBOX) as tmp:
+    with tempfile.TemporaryDirectory(dir=OUTBOX,prefix='packing-') as tmp:
         folder=Path(tmp)
         (folder/'meta.json').write_text(json.dumps(job.meta))
         if job.path.parent==OUTBOX:
@@ -293,6 +308,7 @@ class Server(ThreadingHTTPServer):
 
 if __name__=='__main__':
     server=Server((os.getenv('HOST','127.0.0.1'),int(os.getenv('PORT',3000))),Handler)
+    storage_lock=claim_storage()
     signal.signal(signal.SIGTERM,lambda *_:exit())
     try: server.serve_forever()
     finally:

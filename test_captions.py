@@ -55,3 +55,18 @@ class TestMixedSpeech(unittest.TestCase):
         self.assertEqual(' '.join(w.word for w in out),'По-немецки «Guten Morgen», «zu + Dativ».')
         self.assertEqual([(w.start,w.end) for w in out],[(w.start,w.end) for w in seq])
         self.assertEqual(list(german_examples(words('Нахождение')))[0].word,'Нахождение')
+
+
+class TestQuoteWrapping(unittest.TestCase):
+    def test_long_example_has_own_screen(self):
+        blocks = screens([' «nachdeutschland»', ' «nachwaisichnichtwasgeogen', ' »'])
+        self.assertEqual(len(blocks), 2)
+        self.assertEqual(blocks[1], '«\u2060nachwaisichnichtwasgeogen\u2060»')
+
+    def test_separate_quote_tokens_cannot_cross_a_join(self):
+        for a,b in [('«','»'), ('„','“'), ('“','”'), ('"','"')]:
+            with self.subTest(a=a):
+                self.assertEqual(screens([' '+a, ' Hallo', ' '+b], [.25,.50]), [a+'Hallo'+b])
+
+    def test_embedded_whitespace(self):
+        self.assertEqual(screens([' « Привет »']), ['«Привет»'])

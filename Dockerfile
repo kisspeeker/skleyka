@@ -7,9 +7,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl lib
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o 10001 -g 10001 -m 700 /app/.pending-results
 COPY setup.sh requirements.txt assets.sha256 edit.py test_captions.py ./
-RUN bash setup.sh && chmod a+r edit.py
+RUN bash setup.sh && chmod a+r edit.py work/model/* && chmod a+rx bin/deep-filter
 COPY --chmod=644 notifications.py capcloud.py serve_park.py process_video.py ./
 COPY web/ web/
 RUN chmod -R a+rX web
 USER 10001:10001
+RUN test -w /app/.pending-results && test -r work/model/model.bin \
+    && node --version && bin/deep-filter --help >/dev/null \
+    && .venv/bin/python -c "import edit, notifications, capcloud"
 CMD ["/app/.venv/bin/python", "serve_park.py"]
