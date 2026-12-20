@@ -248,7 +248,7 @@ go.onclick=()=>{
   const language=$('language').value;
   const options={size:file.size,language:language==='ru'&&$('mixed').checked?'ru-de':language};
   for(const id of controls)options[id]=Number($(id).dataset.value);
-  for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
+  for(const k of ['cut','denoise','level','embed'])options[k]=$(k).checked;
   const id=lastId=Math.max(Date.now(),lastId+1);
   enqueue({source:file,name:file.name,id,options,subscription:notificationSubscription()});
   reset();

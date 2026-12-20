@@ -163,6 +163,7 @@ if options['level']: sound.unlink()
 src.unlink()
 if clean: clean.unlink()
 audio = e.mapped_audio(preview,base/'preview.pcm',length)
+tagged = 0
 if model:
     stage("Сверяем речь после монтажа", "Whisper Small")
     hints = e.german_hints(before, force_mixed) if force_mixed or language is None else None
@@ -170,7 +171,10 @@ if model:
         progress=lambda percent:stage(f"Сверяем речь · {percent}%", "Whisper Small"))
     mixed = force_mixed or (language is None and (bool(hints) or e.german_context(after)))
     if after:
-        e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1],mixed=mixed)
+        cues = e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1],mixed=mixed)
+        if options.get('embed') and cues:
+            stage("Встраиваем субтитры в клипы", "FFmpeg")
+            tagged = e.embed_clip_captions(folder,lengths,cues,'und' if mixed else detected)
     notes.extend(f"Проверить слово {w.word.strip()} на {w.start:.2f} с" for w in e.missing(before,after))
 if not (folder/'captions.srt').exists():
     notes.append("Нет распознанных субтитров")
@@ -193,7 +197,7 @@ width,height=e.info(v)
 meta = dict(width=width,height=height,fps=float(fps),language=detected,duration=round(length,2),original=d,count=len(spans),
             check=bool(notes),files={},
             spans=[[float(a),float(b)] for a,b in spans],
-            lengths=lengths,noise=options['denoise'])
+            lengths=lengths,tagged=tagged,noise=options['denoise'])
 # Fixed-size summary of peak levels for a clickable timeline in the browser.
 peaks = e.np.array([e.np.max(e.np.abs(chunk),initial=0)
                     for chunk in e.np.array_split(audio,480)])

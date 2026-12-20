@@ -114,7 +114,9 @@ function prepareCapcut(archive,meta){
     const toggle=$('shareClips');
     let batch;
     function update(){
-      note.hidden=true;
+      note.hidden=!toggle.checked;
+      if(toggle.checked)note.textContent=(meta.tagged?'С субтитрами: '+meta.tagged+' из '+meta.count+' · ':'')+
+        'Для сохранения порядка сначала сохраните клипы в «Фото»';
       button.textContent=toggle.checked?'Поделиться клипами ('+meta.count+')':'Поделиться MP4';
     }
     function warn(message){
@@ -122,7 +124,7 @@ function prepareCapcut(archive,meta){
       note.hidden=false;
     }
     update();
-    if(meta.count>1){
+    if(meta.count>1 || meta.tagged){
       toggle.onchange=update;
       clipFiles(archive,meta.count,signal).then(files=>{
         if(signal.aborted)return;
@@ -135,7 +137,7 @@ function prepareCapcut(archive,meta){
     }
     button.onclick=async()=>{
       const separate=toggle.checked;
-      note.hidden=true;
+      update();
       try{
         await navigator.share(separate?batch:data);
       }catch(error){

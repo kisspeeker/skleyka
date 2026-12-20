@@ -418,15 +418,51 @@ def captions(seq, duration, path, samples, joins=(), mixed=False):
         nearest = min(candidates[max(0,i-1):i+1], key=lambda x: abs(x-t), default=t)
         return nearest if abs(t-nearest) <= 320 else t
     prev = 0
+    cues = []
     with path.open('w', encoding='utf8') as out:
         for i, g in enumerate(caption_groups(seq, joins, mixed), 1):
             start = max(prev, near(round(g[0].start*1000), starts))
             end = min(int(duration*1000), max(start+1, near(round(g[-1].end*1000), ends)))
             if start >= end:
                 raise RuntimeError('Метка субтитров за пределами видео')
-            print(i, f'{stamp(start)} --> {stamp(end)}', caption_lines(g),
+            text = caption_lines(g)
+            cues.append((start,end,text))
+            print(i, f'{stamp(start)} --> {stamp(end)}', text,
                   '', sep='\n', file=out)
             prev = end
+    return cues
+
+
+def embed_clip_captions(folder, lengths, cues, language):
+    """Intersect global millisecond cues with each clip, without re-encoding."""
+    elapsed = 0
+    first = 0
+    tagged = 0
+    lang = {'ru':'rus', 'de':'deu', 'en':'eng'}.get(language, 'und')
+    with TemporaryDirectory(dir=folder) as tmp:
+        srt = Path(tmp)/'local.srt'
+        output = Path(tmp)/'tagged.mp4'
+        for clip, duration in zip(sorted((folder/'clips').glob('*.mp4')), lengths, strict=True):
+            left = round(elapsed*1000)
+            elapsed += duration
+            right = round(elapsed*1000)
+            while first < len(cues) and cues[first][1] <= left:
+                first += 1
+            if first == len(cues) or cues[first][0] >= right:
+                continue
+            with srt.open('w', encoding='utf8') as out:
+                for i in range(first, len(cues)):
+                    a, b, text = cues[i]
+                    if a >= right:
+                        break
+                    start, end = max(a,left)-left, min(b,right)-left
+                    print(i-first+1, f'{stamp(start)} --> {stamp(end)}', text, '', sep='\n', file=out)
+            ff('-i', clip, '-i', srt, '-map','0:v:0','-map','0:a:0','-map','1:s:0',
+               '-c','copy','-c:s','mov_text','-metadata:s:s:0','language='+lang,
+               '-disposition:s:0','default','-movflags','+faststart',output)
+            output.replace(clip)
+            tagged += 1
+    return tagged
 
 
 def main():
