@@ -244,7 +244,6 @@ class Handler(BaseHTTPRequestHandler):
         routes={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         routes.update({
             '/capcut.js':('capcut.js','text/javascript'),
-            **{'/'+name:(name,'text/javascript') for name in ('decor.js','analyze.js','decor-vendor.js')},
             '/export.js':('export.js','text/javascript'),
             '/favicon.svg':('favicon.svg','image/svg+xml'),
             '/favicon.ico':('favicon.ico','image/x-icon'),
@@ -260,7 +259,7 @@ class Handler(BaseHTTPRequestHandler):
         if entry[0] in ('sw.js','index.html'):
             # Changing any shell file triggers a new worker and an isolated cache.
             digest=hashlib.sha256((web/'sw.js').read_bytes())
-            for asset in ('index.html','style.css','app.js','capcut.js','export.js','decor.js','analyze.js','decor-vendor.js','favicon.svg','favicon.ico','manifest.webmanifest'):
+            for asset in ('index.html','style.css','app.js','capcut.js','export.js','favicon.svg','favicon.ico','manifest.webmanifest'):
                 digest.update(hashlib.sha256((web/asset).read_bytes()).digest())
             # A manual refresh must bypass even an older controlling service worker.
             fresh=re.fullmatch(r'/\?fresh=([a-zA-Z0-9_-]{1,64})',self.path)

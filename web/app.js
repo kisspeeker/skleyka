@@ -1,12 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const player=$('player'),pick=$('pick'),drop=$('drop'),go=$('go');
-let original,chart,file,links=[];
+let chart,file,links=[];
 const link=blob=>{const url=URL.createObjectURL(blob);links.push(url);return url};
-let designSession;
 function free(){
-  designSession?.abort();
-  $('designBlock').hidden=true;
   clearCapcut();
   chart=null;
   player.querySelectorAll('track').forEach(t=>t.remove());
@@ -98,7 +95,7 @@ async function library(){
         }
       }
       await storeResult('delete',id);
-      try{localStorage.removeItem('skleyka.name.'+id);localStorage.removeItem('skleyka.design.'+id)}catch{}
+      try{localStorage.removeItem('skleyka.name.'+id)}catch{}
       if(openedId===id)reset();
       await library();
     };
@@ -108,7 +105,7 @@ async function library(){
 }
 function reset(message=''){
   openedId=null;
-  original=null;free();mode('empty');$('error').textContent=message;
+  free();mode('empty');$('error').textContent=message;
 }
 function choose(f){
   if(!f)return;
@@ -116,14 +113,13 @@ function choose(f){
   if(!/\.(mov|mp4)$/i.test(f.name)||!f.size){
     $('error').textContent='Поддерживаются MP4 и MOV';return;
   }
-  file=original=f;player.src=link(f);$('name').textContent=f.name;mode('chosen');
+  file=f;player.src=link(f);$('name').textContent=f.name;mode('chosen');
 }
 drop.onclick=$('replace').onclick=()=>pick.click();
 pick.onchange=()=>choose(pick.files[0]);
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
 drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.ondragleave();choose(e.dataTransfer.files[0])};
-$('again').onclick=()=>{choose(original)};
 $('cut').onchange=()=>{$('tuning').hidden=!$('cut').checked};
 $('denoise').onchange=()=>{$('sound').hidden=!$('denoise').checked};
 $('language').onchange=()=>{$('alsoGerman').hidden=$('language').value!=='ru'};
@@ -131,20 +127,12 @@ $('level').onchange=()=>{$('levelSettings').hidden=!$('level').checked};
 $('clear').onclick=()=>{reset()};
 
 function finish(archive,meta){
-  free();mode('done');$('again').hidden=!original;
+  free();mode('done');
   const slice=(name,type)=>archive.slice(...meta.files[name],type);
   // Keep playable media separate from binary download links for mobile Safari.
   $('zip').href=link(archive.slice(0,archive.size,'application/octet-stream'));
   player.src=link(slice('preview.mp4','video/mp4'));
   prepareCapcut(archive,meta);
-  const {signal}=designSession=new AbortController();
-  import('/decor.js?v='+document.documentElement.dataset.build).then(({mount})=>{
-    if(signal.aborted)return;
-    mount({archive,meta,id:openedId,player,signal,prepare:(video,info)=>{
-      clearCapcut();prepareCapcut(video,info);
-    }});
-    $('designBlock').hidden=false;
-  }).catch(console.error);
   if(meta.files['captions.srt']){
     const url=player.src;
     slice('captions.srt','text/plain').text().then(text=>{
@@ -231,9 +219,16 @@ function enqueue(job){
     }catch{job.stage('Не удалось отменить');cancel.disabled=false}
   };
   retry.onclick=()=>{
-    retry.hidden=true;job.failed=false;
-    job.stage("Проверяем монтаж");
-    runJob(job);
+    retry.hidden=true;job.failed=false;job.retryable=false;
+    if(job.source){
+      job.started=false;
+      job.stage('Ожидание загрузки');
+      updateQueue();
+      pump();
+    }else{
+      job.stage('Проверяем монтаж');
+      runJob(job);
+    }
   };
   updateQueue();
   if(job.source)pump();else runJob(job);
@@ -280,7 +275,7 @@ async function runJob(job){
           const problem=await response.json();
           // The server may have received the chunk just before the link dropped.
           if(path==='part'&&response.status===409&&problem.offset===offset+body.size)return problem;
-          if(response.status===404)throw Object.assign(Error('Задание больше недоступно · Выберите ролик заново'),{expired:true});
+          if(response.status===404)throw Error('Задание больше недоступно · Выберите ролик заново');
           if([400,409,413,507].includes(response.status))throw Error(problem.error||'Проверьте параметры монтажа');
         }
         if(response.status===413)throw Error('Сервер отклонил загрузку · Проверьте размер запроса');
@@ -304,23 +299,24 @@ async function runJob(job){
       try{
         const subscription=await job.subscription;
         if(subscription)job.options.subscription=subscription;
-        do{
+        while(!job.token){
           if(stopped())return;
           const data=await post('begin',JSON.stringify(job.options));
           if(data.token)job.token=data.token;
           else{stage('Ожидание загрузки');await delay(1500)}
-        }while(!job.token);
+        }
         if(stopped()){clearServer(job);return}
         const source=job.source;
-        for(let i=0;i<source.size;i+=chunk){
+        for(let i=job.offset||0;i<source.size;i+=chunk){
           stage('Загрузка '+Math.floor(i/source.size*100)+'%');
           if(i+chunk>=source.size)remember(job);
           const part=source.slice(i,i+chunk,'application/octet-stream');
           const ack=await post('part',part,i);
           if(ack.offset!==i+part.size)throw Error('Загрузка прервалась');
+          job.offset=ack.offset;
         }
-      }finally{
         job.source=null;
+      }finally{
         uploads--;
         pump();
         updateQueue();
@@ -353,7 +349,10 @@ async function runJob(job){
       job.stage('Нет места в браузере');
       job.retry.textContent='Открыть';
       job.retry.hidden=false;
-      job.retry.onclick=()=>{reset();finish(archive,meta)};
+      job.retry.onclick=()=>{
+        if(file&&!confirm('Открыть монтаж и сбросить выбранное видео?'))return;
+        reset();finish(archive,meta);
+      };
       job.cancel.disabled=false;
       return;
     }
@@ -364,10 +363,12 @@ async function runJob(job){
   }catch(err){
     if(stopped())return;
     job.failed=true;
-    if(err instanceof TypeError&&job.token){
+    if(err instanceof TypeError&&(job.token||job.source)){
+      job.retryable=true;
       stage('Связь прервалась');
       job.retry.hidden=false;
     }else{
+      job.source=null;
       forget(job);
       clearServer(job);
       stage(err instanceof TypeError?'Не удалось загрузить видео':err.message);
@@ -486,7 +487,7 @@ try{
 }catch{}
 function resumePending(){
   if(navigator.onLine&&!document.hidden)for(const job of tasks.values()){
-    if(job.failed&&!job.retry.hidden)job.retry.click();
+    if(job.retryable&&!job.retry.hidden)job.retry.click();
   }
 }
 window.addEventListener('online',resumePending);
@@ -572,7 +573,7 @@ refreshApp.onclick=async()=>{
   try{
     const res=await fetch(url,{cache:'no-store',redirect:'manual',signal:controller.signal});
     const latest=res.ok?(await res.text()).match(/data-build="([a-f0-9]{20})"/)?.[1]:null;
-    if(tasks.size||original||chart||file||latest===document.documentElement.dataset.build)return;
+    if(tasks.size||chart||file||latest===document.documentElement.dataset.build)return;
     const login=res.type==='opaqueredirect'||[401,403].includes(res.status)||(res.ok&&!latest);
     if(!latest&&(!login||!confirm('Возможно, нужен повторный вход · Открыть стенд?')))return;
     saveSettings();
@@ -595,7 +596,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   let registration,checking=false,waiting=false,reloading=false;
   function applyUpdate(){
     if(!waiting||reloading||document.hidden||!navigator.onLine||tasks.size||
-       original||chart||file||$('error').textContent||settings.querySelector('input[type=text]:focus,select:focus,input[type=range]:active'))return;
+       chart||file||$('error').textContent||settings.querySelector('input[type=text]:focus,select:focus,input[type=range]:active'))return;
     if(refreshApp.disabled||!saveSettings())return;
     reloading=true;
     location.reload();

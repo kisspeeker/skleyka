@@ -191,7 +191,7 @@ if (folder/'captions.srt').exists(): files.append(folder/'captions.srt')
 files.extend(sorted((folder/'clips').glob('*.mp4')))
 width,height=e.info(v)
 meta = dict(width=width,height=height,fps=float(fps),language=detected,duration=round(length,2),original=d,count=len(spans),
-            check=bool(notes),files={},clipFiles=[],
+            check=bool(notes),files={},
             spans=[[float(a),float(b)] for a,b in spans],
             lengths=lengths,noise=options['denoise'])
 # Fixed-size summary of peak levels for a clickable timeline in the browser.
@@ -206,9 +206,6 @@ with zipfile.ZipFile('result.zip','w',compression=zipfile.ZIP_STORED) as archive
         archive.write(f,name)
         if name in ('preview.mp4','captions.srt'):
             meta['files'][name] = [archive.fp.tell()-f.stat().st_size, archive.fp.tell()]
-        elif name.startswith("clips/"):
-            meta["clipFiles"].append([archive.fp.tell()-f.stat().st_size, archive.fp.tell()])
         f.unlink()
-    meta['previewCRC']=archive.getinfo('preview.mp4').CRC
 meta['size']=Path('result.zip').stat().st_size
 Path('meta.json').write_text(json.dumps(meta))

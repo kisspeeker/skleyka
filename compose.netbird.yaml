@@ -6,7 +6,7 @@ services:
       skleyka:
         condition: service_healthy
     environment:
-      NETBIRD_IP: "${NETBIRD_IP:?Set the Windows NetBird IPv4 address in .env}"
+      NETBIRD_IP: "${NETBIRD_IP:?Set the host NetBird IPv4 address in .env}"
     ports:
       - "${NETBIRD_IP:?Set NETBIRD_IP}:8443:8443/tcp"
     volumes:
