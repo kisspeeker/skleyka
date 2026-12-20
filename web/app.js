@@ -254,7 +254,7 @@ async function runJob(resume){
       if(state.stage.startsWith('!'))throw Error(state.stage.slice(1));
       stage(state.stage);meta=state.meta;
     }
-    $('background').textContent='Монтаж готов · Результат доступен на сервере до 24 часов';
+    $('background').textContent='';
     const parts=[];
     for(let i=0;i<meta.size;i+=chunk){
       stage('Получаем результат · '+Math.round(i/meta.size*100)+'%');
