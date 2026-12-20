@@ -154,8 +154,9 @@ def api(route, token, body, offset=None):
             language=opts.pop('language','auto')
             if language not in ('auto','ru','de','ru-de'): raise ValueError
             ranges={'speed':(.5,2),'pause':(.2,3),'keep':(0,1),'strength':(1,40),'gain':(1,20)}
-            flags={'cut','denoise','level','embed'}
-            for k,v in dict(embed=True,keep=.15,pause=.35,strength=18,denoise=False,level=True,gain=8).items():
+            opts.pop('embed',None)  # Older PWA clients
+            flags={'cut','denoise','level'}
+            for k,v in dict(keep=.15,pause=.35,strength=18,denoise=False,level=True,gain=8).items():
                 opts.setdefault(k,v)
             if (type(size)!=int or size<=0 or set(opts)!=set(ranges)|flags
                 or any(type(opts[k])!=bool for k in flags)

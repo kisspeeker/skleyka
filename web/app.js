@@ -11,6 +11,8 @@ function free(){
   $('wave').getContext('2d').clearRect(0,0,$('wave').width,$('wave').height);
   $('stats').textContent='';
   player.pause();player.removeAttribute("src");player.load();
+  $('srt').hidden=true;
+  $('srt').removeAttribute('href');
   $('zip').removeAttribute('href');
   links.forEach(url=>URL.revokeObjectURL(url));links=[];
   file=null;pick.value='';$('name').textContent='';
@@ -141,6 +143,11 @@ function finish(archive,meta){
   player.src=link(slice('preview.mp4','video/mp4'));
   prepareCapcut(archive,meta);
   if(meta.files['captions.srt']){
+    $('srt').href=link(slice('captions.srt','application/octet-stream'));
+    let name='';
+    try{if(openedId)name=localStorage.getItem('skleyka.name.'+openedId)||''}catch{}
+    $('srt').download=(name.replace(/\.[^.]+$/,'')||'captions')+'.srt';
+    $('srt').hidden=false;
     const url=player.src;
     slice('captions.srt','text/plain').text().then(text=>{
       if(url!==player.src)return;
@@ -255,7 +262,7 @@ go.onclick=()=>{
   const language=$('language').value;
   const options={size:file.size,language:language==='ru'&&$('mixed').checked?'ru-de':language};
   for(const id of controls)options[id]=Number($(id).dataset.value);
-  for(const k of ['cut','denoise','level','embed'])options[k]=$(k).checked;
+  for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
   const id=lastId=Math.max(Date.now(),lastId+1);
   enqueue({source:file,name:file.name,id,options,subscription:notificationSubscription()});
   reset();

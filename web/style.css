@@ -122,6 +122,8 @@ main{overflow-anchor:none}
   .auto-caption label{font-size:16px}
   .auto-caption{padding-top:0}
 }
+.fileDownloads{display:flex;gap:8px}
+.fileDownloads a{flex:1;min-width:0}
 .downloads{display:grid;grid-template-columns:100%;gap:8px;padding:10px 0;background:white;position:sticky;bottom:0;z-index:2}
 @media(min-width:901px){.panel:has(#result:not([hidden])){position:sticky;top:16px}}
 @media(max-width:900px){

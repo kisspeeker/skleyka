@@ -144,7 +144,6 @@ function prepareCapcut(archive,meta){
         }
         clips.onclick=()=>share(batch,true);
         clips.disabled=false;
-        if(meta.count>1)warn('Для сохранения порядка сначала сохраните клипы в «Фото»');
       }).catch(()=>{
         if(signal.aborted)return;
         clips.hidden=true;
