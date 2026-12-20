@@ -21,6 +21,7 @@
 
 <p role="alert" id="error"></p>
 <section id="queue" hidden><small id="hint"></small><div id="tasks"></div><div id="library" hidden><small>Временное хранение</small><div id="saved"></div></div></section>
+<button type="button" class="plain" id="clear" hidden>Новый монтаж</button>
 <section class="layout">
 <div class="source">
 <div id="editor">
@@ -34,7 +35,6 @@
 <small>MP4 или MOV</small>
 </button>
 <div id="chosen" hidden>
-<button type="button" id="clear" hidden>Новый монтаж</button>
 <video playsinline controls controlslist="nodownload" preload="metadata" id="player"></video>
 <div id="timeline" hidden>
 <canvas id="wave" width="1200" height="150" tabindex="0" role="slider" aria-label="Перемотка по исходнику · Серым показаны вырезанные участки" aria-valuemin="0"></canvas>

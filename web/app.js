@@ -135,7 +135,7 @@ function finish(archive,meta){
     });
   }
   makeChart(meta);
-  $('chosen').scrollIntoView({block:'start'});
+  $('clear').scrollIntoView({block:'start'});
   // Count only removed source ranges, independently of playback speed.
   let cursor=0,removed=0,count=0;
   for(const [start,end] of [...meta.spans,[meta.original,meta.original]]){

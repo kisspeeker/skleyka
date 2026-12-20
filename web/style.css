@@ -54,7 +54,7 @@ input:invalid{border-color:#b72d4d}input[type=range]{height:28px}
 
 #jumps{margin:10px 0 0;text-align:center}#jumps button{border:1px solid #e0dfeb;border-radius:10px;width:44px;height:44px;display:grid;place-items:center;padding:0;appearance:none;color:#5640d0;flex:none}
 #jumps button:disabled{color:#bdbccc;cursor:default}
-#again{background:#f8f7ff}#clear{align-self:flex-start;color:#503ace;font-size:15px;font-weight:600;padding:10px 0;margin-bottom:6px}
+#again{background:#f8f7ff}#clear{margin:0 0 18px;min-height:48px}
 .brand img{pointer-events:none}
 @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}.source{position:static}#drop{min-height:210px}main{max-width:650px}.layout{padding:16px}}
 @media(max-width:480px){.panel{min-width:0}#tuning label{font-size:14px}#jumps button{width:40px;height:40px}.control input[type=text]{padding:2px}#drop{min-height:180px}}
@@ -120,7 +120,7 @@ h1{margin-bottom:24px}#settings{margin:0}
   .layout:has(#result:not([hidden])){display:block}
   .panel:has(#result:not([hidden])),#result:not([hidden]){display:contents}
   #result h2{margin-top:18px}
-  .downloads{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  .downloads{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 }
 .downloads :is(a,button){font-size:15px;line-height:1.25;gap:6px;padding:12px 6px;margin:0;min-height:54px}
 .downloads a:only-child,.downloads a:first-child:has(+[hidden]){grid-column:1/-1}
