@@ -6,6 +6,7 @@ const link=blob=>{const url=URL.createObjectURL(blob);links.push(url);return url
 function free(){
   clearCapcut();
   chart=null;
+  player.textTracks.onaddtrack=null;
   player.querySelectorAll('track').forEach(t=>t.remove());
   $('wave').getContext('2d').clearRect(0,0,$('wave').width,$('wave').height);
   $('stats').textContent='';
@@ -131,6 +132,12 @@ function finish(archive,meta){
   const slice=(name,type)=>archive.slice(...meta.files[name],type);
   // Keep playable media separate from binary download links for mobile Safari.
   $('zip').href=link(archive.slice(0,archive.size,'application/octet-stream'));
+  // Safari exposes mov_text natively. Keep only our cross-browser VTT visible.
+  if(meta.embedded){
+    player.textTracks.onaddtrack=({track})=>{
+      if(track!==player.querySelector('track')?.track)track.mode='disabled';
+    };
+  }
   player.src=link(slice('preview.mp4','video/mp4'));
   prepareCapcut(archive,meta);
   if(meta.files['captions.srt']){

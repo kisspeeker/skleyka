@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from edit import embed_clip_captions, ff
+from edit import embed_captions, ff
 
 
 class TestEmbed(unittest.TestCase):
@@ -16,8 +16,10 @@ class TestEmbed(unittest.TestCase):
                '-t',1,'-c:v','libx264','-c:a','aac',a)
             shutil.copy(a,b)
             shutil.copy(a,c)
+            shutil.copy(a,folder/'preview.mp4')
+            (folder/'captions.srt').write_text('1\n00:00:00,750 --> 00:00:01,250\nHallo\n')
             cues = [(750,1250,'Привет\nHallo'), (1500,2000,'Ende')]
-            self.assertEqual(embed_clip_captions(folder,[1,1,1],cues,'de'),2)
+            self.assertEqual(embed_captions(folder,[1,1,1],cues,'de'),2)
             for clip, interval in [(a,'00:00:00,750 --> 00:00:01,000'),
                                    (b,'00:00:00,000 --> 00:00:00,250')]:
                 text = ff('-i',clip,'-map','0:s','-f','srt','-').decode().replace('\r','')
@@ -36,9 +38,10 @@ class TestEmbed(unittest.TestCase):
             ff('-f','lavfi','-i','testsrc2=s=64x64:d=1','-f','lavfi','-i','sine=d=1',
                '-c:v','libx264','-c:a','aac',src)
             preview,_,lengths = copy_full_video(src,folder,1)
-            embed_clip_captions(folder,lengths,[(0,800,'Hallo')],'de')
+            (folder/'captions.srt').write_text('1\n00:00:00,000 --> 00:00:00,800\nHallo\n')
+            embed_captions(folder,lengths,[(0,800,'Hallo')],'de')
             for track in ('0:a','0:v'):
                 args = ['-map',track,'-c','copy','-f','md5','-']
                 for target in (preview,folder/'clips'/'001.mp4'):
                     self.assertEqual(ff('-i',src,*args),ff('-i',target,*args))
-            self.assertNotIn(b'tx3g',preview.read_bytes())
+            self.assertIn(b'Hallo',ff('-i',preview,'-map','0:s','-f','srt','-'))

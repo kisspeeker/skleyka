@@ -54,7 +54,7 @@
 <input type="text" id="speed" inputmode="decimal" enterkeyhint="done" value="1"></div>
 <div class="auto-caption"><label for="language">Язык речи</label>
 <select id="language"><option value="auto">Авто</option><option value="ru">Русский</option><option value="de">Немецкий</option></select> <span class="model">Whisper Small</span></div>
-<label><input type="checkbox" id="embed" checked>Встроить субтитры в клипы <span class="model">MP4</span></label>
+<label><input type="checkbox" id="embed" checked>Встроить субтитры <span class="model">MP4</span></label>
 <details><summary>Дополнительно</summary>
 <label id="alsoGerman" hidden><input type="checkbox" id="mixed">Немецкие вставки</label>
 <div class="line"></div>
@@ -92,9 +92,9 @@
 <div id="submitBar"><button id="go" type="button" class="primary" disabled>Смонтировать <span>→</span></button></div>
 <div id="result" hidden>
 <h2>Монтаж готов</h2><p id="stats"></p>
-<label id="clipOption" hidden><input type="checkbox" id="shareClips">Отдельными клипами</label>
 <div class="downloads"><a class="primary" id="zip" target="_blank" rel="noopener" download="montage.zip">Скачать ZIP <span>↓</span></a>
-<button type="button" class="plain" id="capcut">Открыть в CapCut</button></div>
+<button type="button" class="plain" id="capcut">Открыть в CapCut</button>
+<button type="button" class="plain" id="shareClips" hidden>Поделиться клипами</button></div>
 <small id="capcutNote" role="status" hidden></small>
 </div>
 </div></section>

@@ -80,9 +80,8 @@ async function clipFiles(archive,count,signal){
 let exportAbort;
 function clearCapcut(){
   exportAbort?.abort();
-  $('clipOption').hidden=true;
-  $('shareClips').onchange=null;
-  $('shareClips').checked=false;
+  $('shareClips').hidden=true;
+  $('shareClips').onclick=null;
   const button=$('capcut');
   button.disabled=false;
   button.onclick=null;
@@ -111,49 +110,47 @@ function prepareCapcut(archive,meta){
     }
     exportAbort=new AbortController();
     const {signal}=exportAbort;
-    const toggle=$('shareClips');
-    let batch;
-    function update(){
-      note.hidden=!toggle.checked;
-      if(toggle.checked)note.textContent=(meta.tagged?'С субтитрами: '+meta.tagged+' из '+meta.count+' · ':'')+
-        'Для сохранения порядка сначала сохраните клипы в «Фото»';
-      button.textContent=toggle.checked?'Поделиться клипами ('+meta.count+')':'Поделиться MP4';
-    }
+    const clips=$('shareClips');
     function warn(message){
       note.textContent=message;
       note.hidden=false;
     }
-    update();
-    if(meta.count>1 || meta.tagged){
-      toggle.onchange=update;
-      clipFiles(archive,meta.count,signal).then(files=>{
-        if(signal.aborted)return;
-        batch={files};
-        if(navigator.canShare(batch))$('clipOption').hidden=false;
-        else warn('iOS не принимает весь набор клипов');
-      }).catch(()=>{
-        if(!signal.aborted)warn('Не удалось подготовить клипы');
-      });
-    }
-    button.onclick=async()=>{
-      const separate=toggle.checked;
-      update();
+    async function share(payload,separate){
       try{
-        await navigator.share(separate?batch:data);
+        await navigator.share(payload);
       }catch(error){
         if(error.name==='AbortError' || signal.aborted)return;
-        if(separate){
-          toggle.checked=false;
-          update();
-          warn('Не удалось передать клипы вместе');
-        }else{
-          $('clipOption').hidden=true;
+        if(separate)warn('Не удалось передать клипы вместе');
+        else{
           warn('Не удалось открыть меню iOS');
           button.textContent='Скачать MP4';
           button.onclick=download;
         }
       }
-    };
+    }
+    button.textContent='Поделиться целиком';
+    button.onclick=()=>share(data,false);
+    if(meta.count>1 || (meta.tagged && !meta.embedded)){
+      clips.hidden=false;
+      clips.disabled=true;
+      clips.textContent='Поделиться клипами ('+meta.count+')';
+      clipFiles(archive,meta.count,signal).then(files=>{
+        if(signal.aborted)return;
+        const batch={files};
+        if(!navigator.canShare(batch)){
+          clips.hidden=true;
+          warn('iOS не принимает весь набор клипов');
+          return;
+        }
+        clips.onclick=()=>share(batch,true);
+        clips.disabled=false;
+        if(meta.count>1)warn('Для сохранения порядка сначала сохраните клипы в «Фото»');
+      }).catch(()=>{
+        if(signal.aborted)return;
+        clips.hidden=true;
+        warn('Не удалось подготовить клипы');
+      });
+    }
     return;
   }
   button.textContent='Открыть в CapCut';

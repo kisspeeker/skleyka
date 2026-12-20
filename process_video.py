@@ -182,14 +182,14 @@ if model:
     if after:
         cues = e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1],mixed=mixed)
         if options.get('embed') and cues:
-            stage("Встраиваем субтитры в клипы", "FFmpeg")
-            tagged = e.embed_clip_captions(folder,lengths,cues,'und' if mixed else detected)
+            stage("Встраиваем субтитры", "FFmpeg")
+            tagged = e.embed_captions(folder,lengths,cues,'und' if mixed else detected)
     notes.extend(f"Проверить слово {w.word.strip()} на {w.start:.2f} с" for w in e.missing(before,after))
 if not (folder/'captions.srt').exists():
     notes.append("Нет распознанных субтитров")
 stage("Готовим архив")
 summary = f"{d:.2f} → {length:.2f} с, скорость {speed:g}×"
-review = [summary, 'Видео без перекодирования' if copied else 'Видео H.264 · CRF 18']
+review = [summary, 'Видео без перекодирования' if copied else 'Видео H.264 · CRF 14']
 if options['level']: review.append(f"Выравнивание громкости · до +{options['gain']} дБ")
 if clean: review.append(f"DeepFilterNet · до {options['strength']} дБ · моно")
 if options['cut']:
@@ -206,7 +206,7 @@ width,height=e.info(v)
 meta = dict(width=width,height=height,fps=float(fps),language=detected,duration=round(length,2),original=d,count=len(spans),
             check=bool(notes),files={},
             spans=[[float(a),float(b)] for a,b in spans],
-            lengths=lengths,tagged=tagged,noise=options['denoise'])
+            lengths=lengths,tagged=tagged,embedded=bool(tagged),noise=options['denoise'])
 # Fixed-size summary of peak levels for a clickable timeline in the browser.
 peaks = e.np.array([e.np.max(e.np.abs(chunk),initial=0)
                     for chunk in e.np.array_split(audio,480)])

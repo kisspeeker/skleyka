@@ -213,7 +213,7 @@ def render(src, dest, spans, speed, fps, sound_path=None):
                     inputs.extend(['-ss', start, '-t', end-start, '-i', sound_path])
                 ff(*inputs, '-map', '0:V:0',
                    '-map', '1:a:0' if sound_path else '0:a:0', '-vf', vf, '-af', af, '-c:v', 'libx264',
-                   '-crf', 18, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', 2,
+                   '-crf', 14, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', 2,
                    '-b:a', '192k', '-movflags', '+faststart', clip)
                 v, a, actual = probe(clip)
                 if abs(actual-d) > .002 or abs(float(a['duration'])-d) > .025:
@@ -457,7 +457,14 @@ def captions(seq, duration, path, samples, joins=(), mixed=False):
     return cues
 
 
-def embed_clip_captions(folder, lengths, cues, language):
+def mux_captions(video, srt, lang, output):
+    ff('-i', video, '-i', srt, '-map','0:v:0','-map','0:a:0','-map','1:s:0',
+       '-c','copy','-c:s','mov_text','-metadata:s:s:0','language='+lang,
+       '-disposition:s:0','default','-movflags','+faststart',output)
+    output.replace(video)
+
+
+def embed_captions(folder, lengths, cues, language):
     """Intersect global millisecond cues with each clip, without re-encoding."""
     elapsed = 0
     first = 0
@@ -466,6 +473,7 @@ def embed_clip_captions(folder, lengths, cues, language):
     with TemporaryDirectory(dir=folder) as tmp:
         srt = Path(tmp)/'local.srt'
         output = Path(tmp)/'tagged.mp4'
+        mux_captions(folder/'preview.mp4',folder/'captions.srt',lang,output)
         for clip, duration in zip(sorted((folder/'clips').glob('*.mp4')), lengths, strict=True):
             left = round(elapsed*1000)
             elapsed += duration
@@ -481,10 +489,7 @@ def embed_clip_captions(folder, lengths, cues, language):
                         break
                     start, end = max(a,left)-left, min(b,right)-left
                     print(i-first+1, f'{stamp(start)} --> {stamp(end)}', text, '', sep='\n', file=out)
-            ff('-i', clip, '-i', srt, '-map','0:v:0','-map','0:a:0','-map','1:s:0',
-               '-c','copy','-c:s','mov_text','-metadata:s:s:0','language='+lang,
-               '-disposition:s:0','default','-movflags','+faststart',output)
-            output.replace(clip)
+            mux_captions(clip,srt,lang,output)
             tagged += 1
     return tagged
 
