@@ -1,4 +1,4 @@
-"""Private queued preview. Temporary files use RAM or private scratch space. Completed exports are retained until explicitly deleted."""
+"""Private queued preview. Temporary files use RAM or private scratch space. Exports expire after seven days or on manual deletion."""
 import fcntl
 import capcloud
 import notifications
@@ -52,6 +52,8 @@ def archive_job(job):
         else:
             if available(OUTBOX)<job.meta['size']: raise OSError('Insufficient storage')
             shutil.copyfile(job.path/'result.zip',folder/'result.zip')
+        completed=time.time()
+        os.utime(folder,(completed,completed))
         folder.rename(target)
     job.clear()
 
@@ -61,6 +63,24 @@ def read_part(folder,meta,body):
     with (folder/'result.zip').open('rb') as f:
         f.seek(offset)
         return 200,f.read(CHUNK)
+
+RETENTION=7*24*3600
+next_sweep=0
+
+def expires_at(folder):
+    # The atomic archive directory is never written to after publication.
+    return int((folder.stat().st_mtime+RETENTION)*1000)
+
+def purge_results():
+    now=time.time()*1000
+    for folder in OUTBOX.iterdir():
+        if not re.fullmatch('[a-f0-9]{64}',folder.name) or folder.is_symlink():
+            continue
+        try:
+            if folder.is_dir() and expires_at(folder)<=now:
+                shutil.rmtree(folder)
+        except OSError:
+            print('Could not expire archive, retrying at next sweep',flush=True)
 
 IDLE_SECONDS=60
 lock=threading.RLock()
@@ -139,13 +159,19 @@ class Job:
                     archive_job(self)
                 except OSError:
                     self.meta['temporary']=True
+                    self.meta['expiresAt']=int((time.time()+RETENTION)*1000)
+                    self.deadline=time.monotonic()+RETENTION
 
             dispatch()
         if not code and self.subscription:
             notifications.send(PUSH_KEY,self.subscription)
 
 def expire():
+    global next_sweep
     with lock:
+        if time.monotonic()>=next_sweep:
+            purge_results()
+            next_sweep=time.monotonic()+60
         for job in list(jobs.values()):
             if time.monotonic()>=job.deadline: job.clear()
         dispatch()
@@ -189,13 +215,18 @@ def api(route, token, body, offset=None):
             return 200,{'token':job.token}
         if re.fullmatch('[a-f0-9]{64}',token):
             folder=result_dir(token)
-            if folder.is_dir():
+            if folder.is_dir() and not folder.is_symlink():
+                deadline=expires_at(folder)
+                if deadline<=time.time()*1000:
+                    shutil.rmtree(folder)
+                    return 404,{'error':'Срок хранения истёк'}
                 # Older clients send /clear automatically after saving locally.
                 if route=='/clear': return 200,{}
                 if route in ('/delete','/cancel'):
                     shutil.rmtree(folder)
                     return 200,{}
                 meta=json.loads((folder/'meta.json').read_text())
+                meta['expiresAt']=deadline
                 if route=='/part': return 409,{'offset':meta.get('uploaded')}
                 if route=='/status': return 200,{'stage':'Монтаж готов','meta':meta}
                 if route=='/result': return read_part(folder,meta,body)
@@ -309,6 +340,7 @@ class Server(ThreadingHTTPServer):
 if __name__=='__main__':
     server=Server((os.getenv('HOST','127.0.0.1'),int(os.getenv('PORT',3000))),Handler)
     storage_lock=claim_storage()
+    expire()
     signal.signal(signal.SIGTERM,lambda *_:exit())
     try: server.serve_forever()
     finally:

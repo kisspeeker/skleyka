@@ -36,7 +36,9 @@ new MutationObserver(()=>{
   if($('error').textContent)$('error').scrollIntoView({block:'start'});
 }).observe($('error'),{childList:true});
 const pendingKey='skleyka.pending';
-let openedId=null;
+let openedId=null,expiryTimer;
+const week=7*24*60*60*1000;
+const expiresAt=(id,item)=>item.meta?.expiresAt??Number(id)+week;
 function storeResult(action,key,value){
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('skleyka',1);
@@ -46,7 +48,29 @@ function storeResult(action,key,value){
       const db=request.result;
       const tx=db.transaction('exports',action.startsWith('get')?'readonly':'readwrite');
       const store=tx.objectStore('exports');
-      const op=action==='put'?store.put(value,key):action==='getAllKeys'?store.getAllKeys():store[action](key);
+      if(action==='prune'){
+        const keys=[],removed=[];
+        let next=Infinity;
+        const cursor=store.openCursor();
+        cursor.onsuccess=()=>{
+          const entry=cursor.result;
+          if(!entry)return;
+          const end=expiresAt(entry.key,entry.value);
+          if(end<=Date.now()){
+            entry.delete();
+            removed.push(entry.key);
+          }else{
+            keys.push(entry.key);
+            next=Math.min(next,end);
+          }
+          entry.continue();
+        };
+        tx.oncomplete=()=>resolve({keys,removed,next});
+        tx.onabort=()=>reject(tx.error);
+        db.close();
+        return;
+      }
+      const op=action==='put'?store.put(value,key):store[action](key);
       tx.oncomplete=()=>resolve(op.result);
       tx.onabort=()=>reject(tx.error);
       db.close();
@@ -64,7 +88,13 @@ function limitHistory(expanded){
 }
 $('more').onclick=()=>limitHistory($('more').getAttribute('aria-expanded')!=='true');
 async function library(){
-  const keys=await storeResult('getAllKeys');
+  const {keys,removed,next}=await storeResult('prune');
+  for(const id of removed){
+    try{localStorage.removeItem('skleyka.name.'+id)}catch{}
+  }
+  if(openedId!==null&&!keys.includes(openedId))reset();
+  clearTimeout(expiryTimer);
+  if(Number.isFinite(next))expiryTimer=setTimeout(refreshLibrary,Math.max(0,Math.min(week,next-Date.now())));
   $('library').hidden=!keys.length;
   updateQueue();
   $('saved').replaceChildren();
@@ -79,7 +109,7 @@ async function library(){
       if(file&&!confirm('Открыть монтаж и сбросить выбранное видео?'))return;
 
       const item=await storeResult('get',id);
-      if(!item)return;
+      if(!item||expiresAt(id,item)<=Date.now())return refreshLibrary();
       reset();openedId=id;finish(item.archive,item.meta);
     };
     del.textContent='Удалить';
@@ -491,7 +521,12 @@ try{
   sessionStorage.removeItem(preferencesKey);
 }catch{}
 applySettings(preferences);
-library().catch(()=>{$('error').textContent='Локальное хранилище недоступно'});
+function refreshLibrary(){
+  library().catch(()=>{$('error').textContent='Локальное хранилище недоступно'});
+}
+refreshLibrary();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLibrary()});
+window.addEventListener('pageshow',event=>{if(event.persisted)refreshLibrary()});
 try{
   const records=Object.keys(localStorage).filter(k=>k.startsWith(prefix)||k===pendingKey);
   for(const key of records){
