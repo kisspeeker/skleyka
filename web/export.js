@@ -1,7 +1,40 @@
 'use strict';
+// process_video.py writes uncompressed ZIP entries with known sizes.
+// Read only local headers, including ZIP64 sizes, even for older saved edits.
+async function clipFiles(archive,count,signal){
+  const files=[];
+  const decoder=new TextDecoder();
+  let offset=0;
+  while(offset<archive.size && files.length<count){
+    if(signal.aborted)return [];
+    const bytes=new Uint8Array(await archive.slice(offset,offset+128).arrayBuffer());
+    const header=new DataView(bytes.buffer);
+    if(header.getUint32(0,true)!==0x04034b50 || header.getUint16(6,true)&9 ||
+       header.getUint16(8,true)!==0)throw Error('Invalid ZIP entry');
+    const end=30+header.getUint16(26,true);
+    const start=offset+end+header.getUint16(28,true);
+    let size=header.getUint32(18,true);
+    if(size===0xffffffff){
+      if(header.getUint16(end,true)!==1)throw Error('Missing ZIP64 size');
+      size=Number(header.getBigUint64(end+4,true));
+    }
+    offset=start+size;
+    if(!Number.isSafeInteger(offset) || offset>archive.size)throw Error('Invalid ZIP size');
+    const name=decoder.decode(bytes.subarray(30,end));
+    if(/^clips\/\d+\.mp4$/.test(name)){
+      files.push(new File([archive.slice(start,offset)],name.slice(6),{type:'video/mp4'}));
+    }
+  }
+  if(files.length!==count)throw Error('Missing clips');
+  return files.sort((a,b)=>parseInt(a.name,10)-parseInt(b.name,10));
+}
+
 let exportAbort;
 function clearCapcut(){
   exportAbort?.abort();
+  $('clipOption').hidden=true;
+  $('shareClips').onchange=null;
+  $('shareClips').checked=false;
   const button=$('capcut');
   button.disabled=false;
   button.onclick=null;
@@ -23,18 +56,52 @@ function prepareCapcut(archive,meta){
       a.rel='noopener';
       a.click();
     }
-    button.textContent='Поделиться MP4';
-    button.onclick=async function shareAction(){
+    if(!navigator.share || !navigator.canShare?.(data)){
+      button.textContent='Скачать MP4';
+      button.onclick=download;
+      return;
+    }
+    exportAbort=new AbortController();
+    const {signal}=exportAbort;
+    const toggle=$('shareClips');
+    let batch;
+    function update(){
+      note.hidden=true;
+      button.textContent=toggle.checked?'Поделиться клипами ('+meta.count+')':'Поделиться MP4';
+    }
+    function warn(message){
+      note.textContent=message;
+      note.hidden=false;
+    }
+    update();
+    if(meta.count>1){
+      toggle.onchange=update;
+      clipFiles(archive,meta.count,signal).then(files=>{
+        if(signal.aborted)return;
+        batch={files};
+        if(navigator.canShare(batch))$('clipOption').hidden=false;
+        else warn('iOS не принимает весь набор клипов');
+      }).catch(()=>{
+        if(!signal.aborted)warn('Не удалось подготовить клипы');
+      });
+    }
+    button.onclick=async()=>{
+      const separate=toggle.checked;
+      note.hidden=true;
       try{
-        if(!navigator.share || !navigator.canShare?.(data))return download();
-        // iOS requires a direct user gesture before opening the share sheet.
-        await navigator.share(data);
+        await navigator.share(separate?batch:data);
       }catch(error){
-        if(error.name==='AbortError' || button.onclick!==shareAction)return;
-        note.hidden=false;
-        note.textContent='Не удалось открыть меню iOS';
-        button.textContent='Скачать MP4';
-        button.onclick=download;
+        if(error.name==='AbortError' || signal.aborted)return;
+        if(separate){
+          toggle.checked=false;
+          update();
+          warn('Не удалось передать клипы вместе');
+        }else{
+          $('clipOption').hidden=true;
+          warn('Не удалось открыть меню iOS');
+          button.textContent='Скачать MP4';
+          button.onclick=download;
+        }
       }
     };
     return;
