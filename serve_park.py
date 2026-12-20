@@ -1,5 +1,6 @@
 """Private one-job preview. Temporary files use RAM or private scratch space. Unconfirmed exports expire after a day."""
 import capcloud
+import notifications
 import hashlib, shutil, json, os, re, secrets, signal, subprocess, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -9,6 +10,8 @@ CHUNK=4*1024**2
 RESERVE=128*1024**2
 OUTBOX=ROOT/'.pending-results'
 OUTBOX.mkdir(mode=0o700,exist_ok=True)
+PUSH_KEY=OUTBOX/".vapid.pem"
+PUBLIC_KEY=notifications.public_key(PUSH_KEY)
 TTL=86400
 
 def available(path):
@@ -61,6 +64,7 @@ class Job:
         self.deadline=time.monotonic()+IDLE_SECONDS
         self.process=None
         self.meta=None
+        self.subscription=None
 
     def clear(self):
         global current
@@ -100,6 +104,9 @@ class Job:
                 except OSError:
                     self.deadline=time.monotonic()+TTL
 
+        if not code and self.subscription:
+            notifications.send(PUSH_KEY,self.subscription)
+
 def expire():
     global last_sweep
     with lock:
@@ -124,6 +131,8 @@ def api(route, token, body, offset=None):
         if route=='/begin':
             if current: return 409,{'error':'Уже идёт монтаж · Завершите его в другой вкладке или дождитесь очистки'}
             opts=json.loads(body)
+            sub=opts.pop('subscription',None)
+            if sub is not None: notifications.validate(sub)
             size=opts.pop('size')
             language=opts.pop('language','auto')
             if language not in ('auto','ru','de','ru-de'): raise ValueError
@@ -140,6 +149,7 @@ def api(route, token, body, offset=None):
             if size>available(scratch(size)):
                 return 507,{'error':'На сервере недостаточно места для загрузки видео'}
             current=Job(size,opts)
+            current.subscription=sub
             return 200,{'token':current.token}
         if re.fullmatch('[a-f0-9]{64}',token):
             folder=result_dir(token)
@@ -194,6 +204,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command!='HEAD': self.wfile.write(data)
     def do_GET(self):
+        if self.path=='/push-key': return self.reply(200,{'key':PUBLIC_KEY})
         if self.path.startswith(('/capcut/callback?', '/capcut/login?')):
             result=capcloud.callback(self.path)
             if result and result.startswith('https://'):
@@ -233,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.connection.settimeout(45)
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<=n<=(CHUNK if self.path in ('/part','/capcut/part','/capcut/save') else 1024): raise ValueError
+            if not 0<=n<=(CHUNK if self.path in ('/part','/capcut/part','/capcut/save') else 4096 if self.path=='/begin' else 1024): raise ValueError
             data=self.rfile.read(n)
             if len(data)!=n: raise ValueError
             if self.path.startswith('/capcut/'):

@@ -46,3 +46,18 @@ self.addEventListener('fetch',event=>{
 self.addEventListener('message',event=>{
   if(event.data==='GET_BUILD')event.source?.postMessage({type:'BUILD',build});
 });
+
+self.addEventListener('push',event=>{
+  event.waitUntil(self.registration.showNotification('Монтаж готов',{
+    body:'Открыть Склейку',icon:'/icon-192.png'
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  event.waitUntil((async()=>{
+    const windows=await self.clients.matchAll({type:'window'});
+    const app=windows.find(client=>new URL(client.url).pathname==='/');
+    if(app)return app.focus();
+    return self.clients.openWindow('/');
+  })());
+});

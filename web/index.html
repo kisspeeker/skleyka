@@ -85,6 +85,8 @@
 <input type="range" aria-label="Максимальное усиление" id="gainRange" min="1" max="20" step="1" value="8">
 <button type="button" class="restore" aria-label="Сбросить — Макс. усиление" title="Вернуть исходное значение" disabled>Сброс</button>
 <input type="text" id="gain" inputmode="numeric" enterkeyhint="done" value="8"></div></div>
+<label id="notifyRow" hidden><input type="checkbox" id="notify">Уведомить о готовности</label>
+<small id="notifyError" hidden role="status"></small>
 <button id="go" type="button" class="primary" disabled>Смонтировать <span>→</span></button>
 </fieldset></form>
 <div id="result" hidden>

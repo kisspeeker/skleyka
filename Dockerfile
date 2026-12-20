@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl lib
     && install -d -o 10001 -g 10001 -m 700 /app/.pending-results
 COPY setup.sh requirements.txt assets.sha256 edit.py test_captions.py ./
 RUN bash setup.sh && chmod a+r edit.py
-COPY --chmod=644 capcloud.py serve_park.py process_video.py ./
+COPY --chmod=644 notifications.py capcloud.py serve_park.py process_video.py ./
 COPY web/ web/
 RUN chmod -R a+rX web
 USER 10001:10001

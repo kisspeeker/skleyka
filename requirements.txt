@@ -1,3 +1,4 @@
 faster-whisper==1.2.1
 av==16.1.0
 numpy>=1.26,<3
+pywebpush==2.0.3

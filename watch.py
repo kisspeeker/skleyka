@@ -1,7 +1,6 @@
 """Relaunch the web server if it exits while the machine is awake."""
 import signal
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -20,7 +19,7 @@ def supervise():
     delay = 1
     while not stopping:
         started = time.monotonic()
-        child = subprocess.Popen([sys.executable, str(Path(__file__).with_name('serve_park.py'))])
+        child = subprocess.Popen([str(Path(__file__).parent/'.venv'/'bin'/'python'), str(Path(__file__).with_name('serve_park.py'))])
         if stopping:
             child.terminate()
         child.wait()
