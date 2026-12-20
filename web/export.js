@@ -1,4 +1,45 @@
 'use strict';
+// Keep filename, file modification time and MP4 creation time in the same order.
+// Only patch the share copy. FFmpeg +faststart puts moov before media data.
+async function datedClip(file,lastModified){
+  const head=new DataView(await file.slice(0,4096).arrayBuffer());
+  const seconds=lastModified/1000+2082844800; // MP4 epoch is 1904
+  function boxType(view,p){
+    return String.fromCharCode(...new Uint8Array(view.buffer,p+4,4));
+  }
+  function stamp(head,start,end){
+    for(let p=start;p+8<=end;){
+      const size=head.getUint32(p),type=boxType(head,p);
+      if(size<8 || p+size>end)return;
+      if(['moov','trak','mdia'].includes(type)){
+        stamp(head,p+8,p+size);
+      }else if(['mvhd','tkhd','mdhd'].includes(type) && size>=20){
+        const version=head.getUint8(p+8);
+        if(version===0 && seconds<=0xffffffff){
+          head.setUint32(p+12,seconds);
+          head.setUint32(p+16,seconds);
+        }else if(version===1 && size>=28){
+          head.setBigUint64(p+12,BigInt(seconds));
+          head.setBigUint64(p+20,BigInt(seconds));
+        }
+      }
+      p+=size;
+    }
+  }
+  for(let p=0;p+8<=head.byteLength;){
+    const size=head.getUint32(p);
+    if(size<8 || p+size>file.size)break;
+    if(boxType(head,p)==='moov' && p+size<=4*1024*1024){
+      const buffer=await file.slice(0,p+size).arrayBuffer();
+      const header=new DataView(buffer);
+      stamp(header,p+8,p+size);
+      return new File([buffer,file.slice(p+size)],file.name,{type:file.type,lastModified});
+    }
+    p+=size;
+  }
+  return new File([file],file.name,{type:file.type,lastModified});
+}
+
 // process_video.py writes uncompressed ZIP entries with known sizes.
 // Read only local headers, including ZIP64 sizes, even for older saved edits.
 async function clipFiles(archive,count,signal){
@@ -26,7 +67,14 @@ async function clipFiles(archive,count,signal){
     }
   }
   if(files.length!==count)throw Error('Missing clips');
-  return files.sort((a,b)=>parseInt(a.name,10)-parseInt(b.name,10));
+  files.sort((a,b)=>parseInt(a.name,10)-parseInt(b.name,10));
+  const now=Math.floor(Date.now()/1000)*1000;
+  for(let i=0;i<count;i++){
+    if(signal.aborted)return [];
+    if(parseInt(files[i].name,10)!==i+1)throw Error('Invalid clip sequence');
+    files[i]=await datedClip(files[i],now-(count-1-i)*2000);
+  }
+  return files;
 }
 
 let exportAbort;
