@@ -100,7 +100,7 @@ function choose(f){
   if(!f||active)return;
   reset();
   if(!/\.(mov|mp4)$/i.test(f.name)||!f.size){
-    $('error').textContent='Поддерживаются MP4 и MOV.';return;
+    $('error').textContent='Поддерживаются MP4 и MOV';return;
   }
   file=original=f;player.src=link(f);$('name').textContent=f.name;mode('chosen');
 }
@@ -191,10 +191,10 @@ async function runJob(resume){
           const problem=await response.json();
           // The server may have received the chunk just before the link dropped.
           if(path==='part'&&response.status===409&&problem.offset===offset+body.size)return problem;
-          if(response.status===404)throw Object.assign(Error('Задание больше недоступно. Выберите ролик заново.'),{expired:true});
-          if([400,409,413,507].includes(response.status))throw Error(problem.error||'Проверьте параметры монтажа.');
+          if(response.status===404)throw Object.assign(Error('Задание больше недоступно · Выберите ролик заново'),{expired:true});
+          if([400,409,413,507].includes(response.status))throw Error(problem.error||'Проверьте параметры монтажа');
         }
-        if(response.status===413)throw Error('Сервер отклонил загрузку. Проверьте размер запроса.');
+        if(response.status===413)throw Error('Сервер отклонил загрузку · Проверьте размер запроса');
         if(!response.ok||!type.includes(path==='result'?'application/octet-stream':'application/json'))throw new TypeError();
         return await (path==='result'?response.blob():response.json());
       }catch(e){
@@ -212,7 +212,7 @@ async function runJob(resume){
   const chunk=4*1024*1024;
   try{
     player.pause();mode('busy');stage('Подготовка');$('error').textContent='';
-    $('background').textContent=resume?'Проверяем состояние монтажа…':'До конца загрузки оставьте приложение открытым.';
+    $('background').textContent=resume?'Проверяем состояние монтажа…':'Не закрывайте приложение во время загрузки';
     $('progress').scrollIntoView({block:'center'});
     if(resume&&await restoreSaved())return;
     if(!resume){
@@ -231,7 +231,7 @@ async function runJob(resume){
         const part=file.slice(i,i+chunk,'application/octet-stream');
         const ack=await post('part',part,i);
         if(job!==active)return;
-        if(ack.offset!==i+part.size)throw Error('Загрузка прервалась. Выберите ролик заново.');
+        if(ack.offset!==i+part.size)throw Error('Загрузка прервалась · Выберите ролик заново');
       }
     }
     free();stage('Проверяем видео');
@@ -243,20 +243,20 @@ async function runJob(resume){
       if(active!==job)return;
       const state=await post('status');
       if(active!==job)return;
-      if(state.uploading)throw Error('Загрузка прервалась. Выберите ролик заново.');
+      if(state.uploading)throw Error('Загрузка прервалась · Выберите ролик заново');
       job.started=true;
       $('background').textContent=pending()?.token===job.token
-        ?'Можно свернуть приложение. Монтаж продолжится на сервере.'
-        :'Оставьте приложение открытым. Браузер не сохраняет задание.';
+        ?'Можно свернуть приложение · Монтаж продолжится на сервере'
+        :'Оставьте приложение открытым · Браузер не сохраняет задание';
       if(state.stage.startsWith('!'))throw Error(state.stage.slice(1));
       stage(state.stage);meta=state.meta;
     }
-    $('background').textContent='Монтаж готов. Результат доступен на сервере до 24 часов.';
+    $('background').textContent='Монтаж готов · Результат доступен на сервере до 24 часов';
     const parts=[];
     for(let i=0;i<meta.size;i+=chunk){
       stage('Получаем результат · '+Math.round(i/meta.size*100)+'%');
       const part=await post('result',String(i));
-      if(part.size!==Math.min(chunk,meta.size-i))throw Error('Передача прервалась.');
+      if(part.size!==Math.min(chunk,meta.size-i))throw Error('Передача прервалась');
       parts.push(part);
     }
     if(job!==active)return;
@@ -272,15 +272,15 @@ async function runJob(resume){
     }catch{}
     if(job!==active)return;
     active=null;openedId=job.id;finish(archive,meta);
-    if(!saved)disconnected('Не удалось сохранить в браузере. Скачайте ZIP до закрытия страницы.');
+    if(!saved)disconnected('Не удалось сохранить в браузере · Скачайте ZIP до закрытия страницы');
   }catch(err){
     if(active!==job)return;
     if(err.expired&&await restoreSaved())return;
-    if(err instanceof TypeError || err.message==='Передача прервалась.'){
+    if(err instanceof TypeError || err.message==='Передача прервалась'){
       active=null;
       if(!job.id)clearServer(job);
       if(file)mode('chosen');else reset();
-      disconnected(pending()?'Связь прервалась. Монтаж можно продолжить.':'Сервер недоступен. Попробуйте позже.');
+      disconnected(pending()?'Связь прервалась · Монтаж можно продолжить':'Сервер недоступен · Попробуйте позже');
     }else reset(err.message);
   }
 }
@@ -333,9 +333,9 @@ $('settings').onsubmit=event=>event.preventDefault();
 
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 cleanStart();
-library().catch(()=>{$('error').textContent='Локальное хранилище недоступно.'});
+library().catch(()=>{$('error').textContent='Локальное хранилище недоступно'});
 if(pending()&&navigator.onLine)runJob(pending());
-else if(pending())disconnected('Монтаж можно продолжить при подключении к сети.');
+else if(pending())disconnected('Монтаж можно продолжить при подключении к сети');
 function resumePending(){
   if(active||document.hidden||!navigator.onLine||chart||$('recovery').hidden)return;
   const job=pending();
@@ -437,7 +437,7 @@ refreshApp.onclick=async()=>{
       }
     }
     if((active||pending()||original||chart||file)&&
-       !confirm('Обновить приложение? Текущая работа может прерваться. Сохранённые монтажи останутся.')){
+       !confirm('Обновить приложение? Текущая работа может прерваться · Сохранённые монтажи останутся')){
       refreshApp.disabled=false;
       return;
     }
@@ -445,7 +445,7 @@ refreshApp.onclick=async()=>{
     location.replace(url);
   }catch{
     refreshApp.disabled=false;
-    alert('Не удалось обновить приложение. Проверьте подключение и доступ к стенду.');
+    alert('Не удалось обновить приложение · Проверьте подключение и доступ к стенду');
   }finally{clearTimeout(timeout)}
 };
 

@@ -12,7 +12,7 @@ function prepareCapcut(archive,meta){
   const button=$('capcut'),note=$('capcutNote');
   button.textContent='Открыть в CapCut';
   button.onclick=async()=>{
-    if(!confirm('Отправить смонтированное видео и субтитры в CapCut? Видео будет доступно всем, у кого есть ссылка на него.'))return;
+    if(!confirm('Отправить смонтированное видео и субтитры в CapCut? Видео будет доступно всем, у кого есть ссылка на него'))return;
     const popup=window.open('about:blank','_blank');
     if(popup)popup.opener=null;
     button.disabled=true;
@@ -35,9 +35,9 @@ function prepareCapcut(archive,meta){
       key=login.key;
       if(login.laptop){
         popup?.close();
-        note.textContent='Для входа откройте на ноутбуке со Склейкой личную ссылку на 10 минут. '+login.laptop;
+        note.textContent='Для входа откройте на ноутбуке со Склейкой личную ссылку на 10 минут — '+login.laptop;
       }else{
-        note.textContent='После входа вернитесь сюда. ';
+        note.textContent='После входа вернитесь сюда · ';
         const a=document.createElement('a');
         a.href=login.auth;a.rel='noopener noreferrer';a.target='_blank';a.textContent='Войти в CapCut';
         note.append(a);
@@ -72,7 +72,7 @@ function prepareCapcut(archive,meta){
         await wait();
       }
     }catch(e){
-      if(!signal.aborted)note.textContent=sent?'Проверьте проекты в CapCut перед повтором. '+e.message:e.message;
+      if(!signal.aborted)note.textContent=sent?'Проверьте проекты в CapCut перед повтором · '+e.message:e.message;
       try{if(popup?.location.href==='about:blank')popup.close()}catch{}
     }finally{if(!signal.aborted)button.disabled=false}
   };

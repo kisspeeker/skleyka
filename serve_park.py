@@ -89,7 +89,7 @@ class Job:
             if code:
                 self.directory.cleanup()
                 if not self.stage.startswith('!'):
-                    self.stage='!Монтаж не завершён. Проверьте формат или выберите более короткий ролик.'
+                    self.stage='!Монтаж не завершён · Проверьте формат или выберите более короткий ролик'
                 self.deadline=min(self.deadline,time.monotonic()+20)
             else:
                 self.meta=json.loads((self.path/'meta.json').read_text())
@@ -113,7 +113,7 @@ def expire():
             current.clear()
         if current and current.process and current.process.poll() is None and not available(current.path):
             # Leave room for the OS and expose the error to the returning client.
-            current.stage='!Недостаточно свободного места для монтажа на сервере.'
+            current.stage='!Недостаточно свободного места для монтажа на сервере'
             try: os.killpg(current.process.pid,signal.SIGKILL)
             except ProcessLookupError: pass
 
@@ -122,7 +122,7 @@ def api(route, token, body, offset=None):
     with lock:
         expire()
         if route=='/begin':
-            if current: return 409,{'error':'Уже идёт монтаж. Завершите его в другой вкладке или дождитесь очистки.'}
+            if current: return 409,{'error':'Уже идёт монтаж · Завершите его в другой вкладке или дождитесь очистки'}
             opts=json.loads(body)
             size=opts.pop('size')
             language=opts.pop('language','auto')
@@ -138,7 +138,7 @@ def api(route, token, body, offset=None):
                 raise ValueError
             if language!='auto': opts['language']=language
             if size>available(scratch(size)):
-                return 507,{'error':'На сервере недостаточно места для загрузки видео.'}
+                return 507,{'error':'На сервере недостаточно места для загрузки видео'}
             current=Job(size,opts)
             return 200,{'token':current.token}
         if re.fullmatch('[a-f0-9]{64}',token):
@@ -154,7 +154,7 @@ def api(route, token, body, offset=None):
                     if route=='/result': return read_part(folder,meta,body)
         j=current
         if not j or not secrets.compare_digest(token,j.token):
-            return 404,{'error':'Соединение прервано. Выберите файл заново.'}
+            return 404,{'error':'Соединение прервано · Выберите файл заново'}
         if not j.process and not j.stage.startswith('!'):
             j.deadline=time.monotonic()+IDLE_SECONDS
         if route=='/clear':
@@ -163,11 +163,11 @@ def api(route, token, body, offset=None):
         if route=='/status':
             return 200,{'stage':j.stage,'meta':j.meta,'uploading':not j.process,'offset':j.offset}
         if route=='/part' and offset is not None and int(offset)!=j.offset:
-            return 409,{'offset':j.offset,'error':'Позиция загрузки изменилась.'}
+            return 409,{'offset':j.offset,'error':'Позиция загрузки изменилась'}
         if route=='/part' and not j.process and body and j.offset+len(body)<=j.size:
             if len(body)>available(j.path):
                 j.clear()
-                return 507,{'error':'Закончилось место для загрузки видео.'}
+                return 507,{'error':'Закончилось место для загрузки видео'}
             try:
                 with (j.path/'source.mov').open('ab') as f: f.write(body)
                 j.offset+=len(body)
@@ -241,7 +241,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.headers.get('Origin',''),self.headers.get('X-Offset')))
             code,result=api(self.path,self.headers.get('X-Job',''),data,self.headers.get('X-Offset'))
         except (ValueError,KeyError,TypeError,AttributeError): return self.reply(400,{})
-        except OSError: return self.reply(507,{'error':'Не удалось записать файл. Проверьте свободное место на сервере.'})
+        except OSError: return self.reply(507,{'error':'Не удалось записать файл · Проверьте свободное место на сервере'})
         self.reply(code,result,'application/octet-stream' if isinstance(result,bytes) else 'application/json')
 
 class Server(ThreadingHTTPServer):

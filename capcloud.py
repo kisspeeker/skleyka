@@ -77,7 +77,7 @@ def publish(job,draft):
         if url.scheme!='https' or url.hostname not in ('www.capcut.com','www.capcutw.us','capcut.com'): raise ValueError()
         job['url']=link
     except Exception:
-        job['error']='Сбой на этапе «'+job['status']+'». Проверьте CapCut перед повтором.'
+        job['error']='Сбой на этапе «'+job['status']+'» · Проверьте CapCut перед повтором'
     finally:
         job.pop('token',None)
         job['tmp'].cleanup()
@@ -125,11 +125,11 @@ def callback(path):
         if job['pair']:
             job['pin']=str(secrets.randbelow(900000)+100000)
             job['token']=token
-            return 'Введите код '+job['pin']+' на устройстве, где начали экспорт. Никому не сообщайте код.'
+            return 'Введите код '+job['pin']+' на устройстве, где начали экспорт · Никому не сообщайте код'
         job['token']=token
-        return 'Вход выполнен. Вернитесь в Склейку.'
+        return 'Вход выполнен · Вернитесь в Склейку'
     except Exception:
-        job['error']='Не удалось войти в CapCut.'
+        job['error']='Не удалось войти в CapCut'
         return job['error']
 
 def handle(path,key,data,origin,offset):
@@ -143,7 +143,7 @@ def handle(path,key,data,origin,offset):
             if 'pin' in j:
                 if path!='/capcut/pair' or not secrets.compare_digest(data,j['pin'].encode()):
                     jobs.pop(key)
-                    return 403,dict(error='Неверный код. Начните экспорт заново.')
+                    return 403,dict(error='Неверный код · Начните экспорт заново')
                 del j['pin']
                 return 200,{}
             j['expires']=time.monotonic()+900
@@ -161,7 +161,7 @@ def handle(path,key,data,origin,offset):
             return 200,{}
     except HTTPError as exc:
         if exc.code==400 and b'invalid_redirect_uri' in exc.read():
-            return 403,dict(error='CapCut отклонил адрес этого стенда. Для входа нужен локальный стенд на ноутбуке.')
+            return 403,dict(error='CapCut отклонил адрес этого стенда · Для входа нужен локальный стенд на ноутбуке')
     except Exception:
         pass
-    return 400,dict(error='Сбой подключения к CapCut. Проверьте доступ и свободное место.')
+    return 400,dict(error='Сбой подключения к CapCut · Проверьте доступ и свободное место')

@@ -34,12 +34,12 @@ try:
     v,a,d = e.probe(src)
     fps = Fraction(v["avg_frame_rate"]).limit_denominator(1001)
 except (SystemExit, Exception):
-    stop("Нужен исправный MP4 или MOV со звуком.")
+    stop("Нужен исправный MP4 или MOV со звуком")
 if not (0 < d < float("inf") and fps > 0
         and min(e.info(v)) >= 2 and all(x%2==0 for x in e.info(v))):
-    stop("Проверьте длительность, частоту кадров и чётность размеров кадра.")
+    stop("Проверьте длительность, частоту кадров и чётность размеров кадра")
 if v.get('color_transfer') in ('smpte2084','arib-std-b67'):
-    stop("Для сохранения цвета экспортируйте HDR-видео в SDR и повторите.")
+    stop("Для сохранения цвета экспортируйте HDR-видео в SDR и повторите")
 clean = None
 if options['denoise']:
     stage("Подготавливаем звук", "FFmpeg")
@@ -73,7 +73,7 @@ if options['denoise']:
         e.ff('-f','s16le','-ar',48000,'-ac',1,'-i',pcm,'-c:a','copy','-rf64','auto',clean)
         pcm.unlink()
     except (OSError,e.subprocess.CalledProcessError):
-        stop("Не удалось очистить звук. Отключите шумоподавление и повторите.")
+        stop("Не удалось очистить звук · Отключите шумоподавление и повторите")
 speed = options['speed']
 spans = [(0,d)]
 notes = []
@@ -97,7 +97,7 @@ if speech:
     if not any(w.probability>.45 and w.start<b and w.end>a for w in before for a,b in speech):
         model = None
 if not model and options['cut']:
-    stop("Речь не найдена. Для монтажа без речи отключите сокращение пауз.")
+    stop("Речь не найдена · Для монтажа без речи отключите сокращение пауз")
 
 def cuts(pre,post):
     # Word timestamps can cover silence. In tight mode use VAD for timing,
@@ -138,7 +138,7 @@ if options['cut']:
 del x
 (base/'source.pcm').unlink()
 if not spans:
-    stop("Не найдены фрагменты для монтажа.")
+    stop("Не найдены фрагменты для монтажа")
 folder = base / 'render'
 (folder/'clips').mkdir(parents=True)
 sound = clean
@@ -156,7 +156,7 @@ if options['level']:
              '-ar',48000,'-ac',1 if clean or a.get('channels')==1 else 2,
              '-c:a','pcm_s24le','-rf64','auto',sound)
     except e.subprocess.CalledProcessError:
-        stop("Не удалось выровнять громкость.")
+        stop("Не удалось выровнять громкость")
 stage("Собираем клипы", "FFmpeg")
 preview,length,lengths = e.render(src,folder,spans,speed,fps,sound)
 if options['level']: sound.unlink()
@@ -173,7 +173,7 @@ if model:
         e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1],mixed=mixed)
     notes.extend(f"Проверить слово {w.word.strip()} на {w.start:.2f} с" for w in e.missing(before,after))
 if not (folder/'captions.srt').exists():
-    notes.append("Нет распознанных субтитров.")
+    notes.append("Нет распознанных субтитров")
 stage("Готовим архив")
 summary = f"{d:.2f} → {length:.2f} с, скорость {speed:g}×"
 review = [summary]

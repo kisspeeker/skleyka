@@ -37,7 +37,7 @@ def probe(path):
                      and not s['disposition'].get('attached_pic')), None)
     v, a = stream('video'), stream('audio')
     if not v or not a:
-        raise SystemExit('Нужны видео и аудиодорожка.')
+        raise SystemExit('Нужны видео и аудиодорожка')
     return v, a, float(v.get('duration') or meta['format']['duration'])
 
 
@@ -151,7 +151,7 @@ def plan(samples, speech, tokens, duration, pause, pad, notes, post=None, speed=
             if len(hits):
                 for group in np.split(hits, np.flatnonzero(np.diff(hits)>5)+1):
                     left, right = group[0]/50, (group[-1]+1)/50
-                    notes.append(f'{left:.2f}–{right:.2f} с: звук вне VAD сохранён, проверить.')
+                    notes.append(f'{left:.2f}–{right:.2f} с: звук вне VAD сохранён, проверить')
     edges = np.flatnonzero(np.diff(np.r_[False, protected, False].astype(int)))
     result = []
     last = None
@@ -440,7 +440,7 @@ def main():
     p.add_argument('--model', default=str(local) if (local/'model.bin').exists() else 'small')
     opt = p.parse_args()
     if not (.5 <= opt.speed <= 2 and .3 <= opt.pause < math.inf):
-        p.error('Скорость от 0.5 до 2, порог паузы от 0.3 с.')
+        p.error('Скорость от 0.5 до 2, порог паузы от 0.3 с')
     src = opt.source
     if src is None:
         files = [f for f in (ROOT/'input').iterdir() if f.is_file() and
@@ -458,12 +458,12 @@ def main():
     opts = VadOptions(min_silence_duration_ms=350, speech_pad_ms=0)
     speech = [(s['start']/RATE,s['end']/RATE) for s in get_speech_timestamps(samples,opts)]
     if not speech:
-        raise SystemExit('Уверенная речь не обнаружена.')
+        raise SystemExit('Уверенная речь не обнаружена')
     model = WhisperModel(opt.model, device='cpu', compute_type='int8', cpu_threads=2)
     before = words(model, samples)
     if not any(w.probability > .45 and w.start < b and w.end > a
                for w in before for a,b in speech):
-        raise SystemExit('Речь не подтверждена распознаванием.')
+        raise SystemExit('Речь не подтверждена распознаванием')
     dest = ROOT/'output'/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     dest.mkdir()
     notes = []
@@ -479,10 +479,10 @@ def main():
             after = words(model, final_audio)
             lost = missing(before,after)
             if lost and pad == .15:
-                notes.append('Границы расширены после сравнения текста.')
+                notes.append('Границы расширены после сравнения текста')
                 continue
             if not after:
-                raise SystemExit('В preview не удалось распознать речь.')
+                raise SystemExit('В preview не удалось распознать речь')
             captions(after, length, tmp/'captions.srt', final_audio, mixed=german_context(after))
             for w in lost:
                 notes.append(f'{w.start:.2f} с: проверить слово «{w.word.strip()}».')
@@ -490,7 +490,7 @@ def main():
                        f'скорость {opt.speed:g}×, сумма {sum(lengths):.3f} с.\n'
                        f'Слов до/после: {len(before)}/{len(after)}.')
             report = [summary,'Исходные таймкоды в секундах:',*dict.fromkeys(notes),
-                      'Проверить на слух шумы и смешение языков.',
+                      'Проверить на слух шумы и смешение языков',
                       'Карта монтажа:']
             report.extend(f'{i:03}: {s:.3f}–{e:.3f}' for i,(s,e) in enumerate(spans,1))
             (tmp/'review.txt').write_text('\n'.join(report)+'\n', encoding='utf8')
