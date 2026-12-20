@@ -73,7 +73,19 @@ async function library(){
     };
     del.textContent='Удалить';
     del.onclick=async()=>{
-      if(!confirm('Удалить этот монтаж с устройства?'))return;
+      const item=await storeResult('get',id);
+      if(!item||!confirm(item.token?'Удалить монтаж с устройства и сервера?':'Удалить монтаж с устройства?'))return;
+      if(item.token){
+        try{
+          const res=await fetch('/delete',{method:'POST',redirect:'error',
+            headers:{'X-Edit':'1','X-Job':item.token}});
+          if(!res.ok&&res.status!==404)throw Error();
+          if(!res.headers.get('content-type')?.includes('application/json'))throw Error();
+        }catch{
+          $('error').textContent='Не удалось удалить монтаж с сервера';
+          return;
+        }
+      }
       await storeResult('delete',id);
       if(openedId===id&&!active)reset();
       await library();
@@ -167,7 +179,7 @@ async function runJob(resume){
     const item=await storeResult('get',job.id).catch(()=>null);
     if(job!==active)return true;
     if(!item)return false;
-    forget(job);clearServer(job);
+    forget(job);if(item.meta.temporary)clearServer(job);
     active=null;openedId=job.id;
     finish(item.archive,item.meta);
     library().catch(()=>{});
@@ -267,10 +279,13 @@ async function runJob(resume){
     stage('Сохраняем на устройстве');
     let saved=false;
     try{
-      await storeResult('put',job.id,{archive,meta});
+      await storeResult('put',job.id,{archive,meta,token:meta.temporary?null:job.token});
       saved=true;
       forget(job);
-      clearServer(job);
+      if(meta.temporary){
+        clearServer(job);
+        $('error').textContent='Архив сохранён только в браузере';
+      }
       library().catch(()=>{});
     }catch{}
     if(job!==active)return;

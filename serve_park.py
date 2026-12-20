@@ -1,4 +1,4 @@
-"""Private one-job preview. Temporary files use RAM or private scratch space. Unconfirmed exports expire after a day."""
+"""Private one-job preview. Temporary files use RAM or private scratch space. Completed exports are retained until explicitly deleted."""
 import capcloud
 import notifications
 import hashlib, shutil, json, os, re, secrets, signal, subprocess, tempfile, threading, time
@@ -12,7 +12,6 @@ OUTBOX=ROOT/'.pending-results'
 OUTBOX.mkdir(mode=0o700,exist_ok=True)
 PUSH_KEY=OUTBOX/".vapid.pem"
 PUBLIC_KEY=notifications.public_key(PUSH_KEY)
-TTL=86400
 
 def available(path):
     return max(0,shutil.disk_usage(path).free-RESERVE)
@@ -48,7 +47,6 @@ def read_part(folder,meta,body):
         f.seek(offset)
         return 200,f.read(CHUNK)
 
-last_sweep=0
 IDLE_SECONDS=60
 lock=threading.RLock()
 current=None
@@ -102,20 +100,13 @@ class Job:
                 try:
                     archive_job(self)
                 except OSError:
-                    self.deadline=time.monotonic()+TTL
+                    self.meta['temporary']=True
 
         if not code and self.subscription:
             notifications.send(PUSH_KEY,self.subscription)
 
 def expire():
-    global last_sweep
     with lock:
-        if time.monotonic()-last_sweep>60 or not last_sweep:
-            last_sweep=time.monotonic()
-            for folder in OUTBOX.iterdir():
-                if current and current.path==folder: continue
-                if folder.is_dir() and time.time()-folder.stat().st_mtime>=TTL:
-                    shutil.rmtree(folder,ignore_errors=True)
         if current and time.monotonic()>=current.deadline:
             current.clear()
         if current and current.process and current.process.poll() is None and not available(current.path):
@@ -154,14 +145,15 @@ def api(route, token, body, offset=None):
         if re.fullmatch('[a-f0-9]{64}',token):
             folder=result_dir(token)
             if folder.is_dir():
-                if route=='/clear':
+                # Older clients send /clear automatically after saving locally.
+                if route=='/clear': return 200,{}
+                if route=='/delete':
                     shutil.rmtree(folder)
                     return 200,{}
-                if time.time()-folder.stat().st_mtime<TTL:
-                    meta=json.loads((folder/'meta.json').read_text())
-                    if route=='/part': return 409,{'offset':meta.get('uploaded')}
-                    if route=='/status': return 200,{'stage':'Монтаж готов','meta':meta}
-                    if route=='/result': return read_part(folder,meta,body)
+                meta=json.loads((folder/'meta.json').read_text())
+                if route=='/part': return 409,{'offset':meta.get('uploaded')}
+                if route=='/status': return 200,{'stage':'Монтаж готов','meta':meta}
+                if route=='/result': return read_part(folder,meta,body)
         j=current
         if not j or not secrets.compare_digest(token,j.token):
             return 404,{'error':'Соединение прервано · Выберите файл заново'}
