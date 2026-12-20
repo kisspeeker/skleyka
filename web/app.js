@@ -106,7 +106,7 @@ async function library(){
       if(name)open.textContent=name+' · '+open.textContent;
     }catch{}
     const expiry=document.createElement('small');
-    expiry.textContent='Удаление '+new Date(end).toLocaleDateString('ru-RU');
+    expiry.textContent='Хранение до '+new Date(end).toLocaleDateString('ru-RU');
     open.append(expiry);
     open.onclick=async()=>{
       if(file&&!confirm('Открыть монтаж и сбросить выбранное видео?'))return;
