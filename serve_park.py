@@ -227,6 +227,10 @@ class Handler(BaseHTTPRequestHandler):
             digest=hashlib.sha256((web/'sw.js').read_bytes())
             for asset in ('index.html','style.css','app.js','capcut.js','export.js','favicon.svg','favicon.ico','manifest.webmanifest'):
                 digest.update(hashlib.sha256((web/asset).read_bytes()).digest())
+            # A manual refresh must bypass even an older controlling service worker.
+            fresh=re.fullmatch(r'/\?fresh=([a-zA-Z0-9_-]{1,64})',self.path)
+            if fresh:
+                data=data.replace(b'?v=__BUILD__',b'?v=__BUILD__&amp;fresh='+fresh[1].encode())
             data=data.replace(b'__BUILD__',digest.hexdigest()[:20].encode())
         self.reply(200,data,entry[1])
     do_HEAD=do_GET

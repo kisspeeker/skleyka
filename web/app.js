@@ -437,34 +437,30 @@ refreshApp.onclick=async()=>{
   refreshApp.disabled=true;
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),15000);
+  const url='/?fresh='+Date.now();
+  let navigate=false;
   try{
-    const url='/?fresh='+Date.now();
-    const options={cache:'no-store',redirect:'error',signal:controller.signal};
-    const response=await fetch(url,options);
-    const build=(await response.text()).match(/data-build="([a-f0-9]{20})"/)?.[1];
-    if(!response.ok||!build)throw Error();
-    if(navigator.serviceWorker?.controller){
-      const registration=await navigator.serviceWorker.getRegistration();
-      await registration?.update();
-      // An unchanged worker won't reinstall. Refresh its shell atomically.
-      if(build===document.documentElement.dataset.build){
-        const cache=await caches.open('skleyka-shell-'+build);
-        const paths=['/',...Array.from(document.querySelectorAll('script[src],link[rel="stylesheet"]'),
-          node=>node.src||node.href)];
-        await cache.addAll(paths.map(path=>new Request(path,options)));
-      }
-    }
-    if((active||pending()||original||chart||file)&&
-       !confirm('Обновить приложение? Текущая работа может прерваться · Сохранённые монтажи останутся')){
-      refreshApp.disabled=false;
+    const res=await fetch(url,{cache:'no-store',redirect:'manual',signal:controller.signal});
+    const login=res.type==='opaqueredirect'||[401,403].includes(res.status)||
+      (res.ok&&!/data-build="[a-f0-9]{20}"/.test(await res.text()));
+    if(!login&&!res.ok){
+      alert('Стенд недоступен · Код '+res.status);
       return;
     }
+    const busy=active||pending()||original||chart||file;
+    const message=login?'Возможно, нужен повторный вход · Открыть стенд?':'Обновить приложение?';
+    if((busy||login)&&!confirm(message+(busy?' Текущая работа может прерваться':'')))return;
     saveSettings();
+    // Top-level navigation can follow the host's sign-in redirect.
     location.replace(url);
+    navigate=true;
   }catch{
-    refreshApp.disabled=false;
-    alert('Не удалось обновить приложение · Проверьте подключение и доступ к стенду');
-  }finally{clearTimeout(timeout)}
+    alert(!navigator.onLine?'Нет подключения к сети':controller.signal.aborted?
+      'Стенд не ответил за 15 секунд':'Не удалось связаться со стендом');
+  }finally{
+    clearTimeout(timeout);
+    if(!navigate)refreshApp.disabled=false;
+  }
 };
 
 if ('serviceWorker' in navigator && window.isSecureContext) {

@@ -35,6 +35,21 @@ self.addEventListener('fetch',event=>{
     event.respondWith(launch());
     return;
   }
+  if(url.searchParams.has('fresh')){
+    url.searchParams.delete('fresh');
+    const original=url.pathname+url.search;
+    if(files.includes(original)&&original!=='/'){
+      const response=fetch(req,{cache:'no-store'});
+      // Repair the offline copy independently of the live response.
+      event.waitUntil(response.then(res=>{
+        if(!res.ok||res.redirected||res.headers.get('content-type')?.includes('text/html'))return;
+        const copy=res.clone();
+        return caches.open(VERSION).then(cache=>cache.put(original,copy));
+      }).catch(()=>{}));
+      event.respondWith(response);
+    }
+    return;
+  }
   const key=url.pathname+url.search;
   if(!files.includes(key)||key==='/')return;
   event.respondWith((async()=>{
