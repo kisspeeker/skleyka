@@ -11,6 +11,8 @@
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
 <title>Склейка · Черновой монтаж</title><link rel="stylesheet" href="/style.css?v=__BUILD__">
+<script defer src="/capcut.js?v=__BUILD__"></script>
+<script defer src="/export.js?v=__BUILD__"></script>
 <script defer src="/app.js?v=__BUILD__"></script></head>
 <body>
 <header><div class="brand"><img src="/favicon.svg" width="36" height="36" alt="">Склейка</div>
@@ -30,7 +32,7 @@
 <g transform="rotate(7 80 58)"><rect x="40" y="25" width="94" height="67" rx="11" fill="#634cec" stroke="#f8f7ff" stroke-width="4"/><path d="M80 46v25l20-12.5Z" fill="white" stroke="white" stroke-width="3" stroke-linejoin="round"/></g>
 <g fill="#947ff7"><path d="M135 4q0 10 10 10-10 0-10 10 0-10-10-10 10 0 10-10M16 75q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7"/></g></svg>
 <strong>Выбрать видео</strong><span class="drag">или перетащить файл сюда</span>
-<small>MP4 или MOV · до 200 МБ и 5 минут</small>
+<small>MP4 или MOV</small>
 </button>
 <div id="chosen" hidden>
 <video playsinline controls controlslist="nodownload" preload="metadata" id="player"></video>
@@ -41,7 +43,7 @@
 <div class="file" id="fileRow"><b id="name"></b><button id="replace">Заменить</button></div>
 </div>
 </div>
-<div id="progress" hidden><div class="spinner"></div><div class="status" aria-live="polite"><h2 id="stage"></h2><span class="model" id="engine" hidden></span></div><button class="plain" id="cancel">Отменить</button></div>
+<div id="progress" hidden><div class="spinner"></div><div class="status" aria-live="polite"><h2 id="stage"></h2><span class="model" id="engine" hidden></span></div><small id="background" role="status"></small><button class="plain" id="cancel">Отменить</button></div>
 
 </section>
 <section class="panel">
@@ -87,7 +89,10 @@
 </fieldset></form>
 <div id="result" hidden>
 <h2>Монтаж готов</h2><p id="stats"></p>
-<a class="primary" id="zip" target="_blank" rel="noopener" download="montage.zip">Скачать ZIP <span>↓</span></a>
+<div class="downloads"><a class="primary" id="zip" target="_blank" rel="noopener" download="montage.zip">Скачать ZIP <span>↓</span></a>
+<a class="plain" id="capcut" target="_blank" rel="noopener" download="Skleyka-CapCut.zip" hidden>Скачать проект CapCut</a></div>
+<small id="capcutNote" role="status" hidden></small>
+<button id="shareClips" type="button" class="plain" hidden>Поделиться клипами</button><small id="shareMessage" role="status"></small>
 <button class="plain" id="again">Вернуться к настройкам</button><button class="plain" id="clear">Новый монтаж</button>
 </div>
 </section></div>

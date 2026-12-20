@@ -1,6 +1,6 @@
 const build='__BUILD__';
 const VERSION='skleyka-shell-'+build;
-const files=['/','/style.css?v='+build,'/app.js?v='+build,'/favicon.svg','/favicon.ico','/manifest.webmanifest?v=3'];
+const files=['/','/style.css?v='+build,'/app.js?v='+build,'/capcut.js?v='+build,'/export.js?v='+build,'/favicon.svg','/favicon.ico','/manifest.webmanifest?v=3'];
 const fresh={redirect:'error',cache:'no-store',credentials:'same-origin'};
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(VERSION);

@@ -1,5 +1,7 @@
 """Локальный черновой монтаж для CapCut. Python 3.11/3.12."""
 import argparse
+from bisect import bisect_left, bisect_right
+from dataclasses import replace
 from datetime import datetime
 from difflib import SequenceMatcher
 from fractions import Fraction
@@ -52,12 +54,62 @@ def audio(path):
     return np.frombuffer(raw, dtype='<f4')
 
 
-def transcribe(model, samples, language=None, hints=None):
-    segments, info = model.transcribe(samples, task='transcribe', language=language,
-                                   multilingual=language is None, hotwords=hints,
-                                   word_timestamps=True, beam_size=3,
-                                   condition_on_previous_text=False)
-    return [w for seg in segments for w in seg.words or [] if w.word.strip()], info.language
+WINDOW = 150 * RATE
+
+
+def mapped_audio(path, target, duration):
+    """Decode once, stream to scratch storage, lazily page in PCM as needed."""
+    ff('-i', path, '-map', '0:a:0', '-af', 'aresample=async=1:first_pts=0',
+       '-t', duration, '-ac', 1, '-ar', RATE, '-f', 'f32le', target)
+    return np.memmap(target, mode='r', dtype='<f4')
+
+
+def windows(samples):
+    """Keep one timeline, preferring quiet boundaries with 1s context on both sides."""
+    pos = 0
+    while pos < len(samples):
+        end = len(samples)
+        if end-pos > WINDOW:
+            end = pos + WINDOW
+            search = min(100, WINDOW//(RATE//5)) * (RATE//10)
+            quiet = samples[end-search:end].reshape(-1, RATE//10)
+            energy = np.mean(quiet**2, axis=1)
+            end -= (len(energy)-1-int(energy.argmin()))*(RATE//10) + RATE//20
+        offset = max(pos-RATE, 0)
+        yield pos, end, offset, samples[offset:end+RATE]
+        pos = end
+
+
+def speech_intervals(samples):
+    vad = VadOptions(min_silence_duration_ms=160, speech_pad_ms=0)
+    for lo, hi, offset, chunk in windows(samples):
+        for span in get_speech_timestamps(chunk, vad):
+            start = max(lo, offset+span['start'])
+            end = min(hi, offset+span['end'])
+            if start < end:
+                yield start/RATE, end/RATE
+
+
+def transcribe(model, samples, language=None, hints=None, progress=None):
+    result, detected = [], {}
+    for lo, hi, offset, chunk in windows(samples):
+        if progress and len(samples)>WINDOW:
+            progress(round(lo*100/len(samples)))
+        segments, info = model.transcribe(chunk, task='transcribe', language=language,
+                                         multilingual=language is None, hotwords=hints,
+                                         word_timestamps=True, beam_size=3,
+                                         condition_on_previous_text=False)
+        for segment in segments:
+            for w in segment.words or []:
+                # Assign overlapping words to the window containing their midpoint.
+                center = offset+(w.start+w.end)*RATE/2
+                if not w.word.strip() or not lo <= center < hi:
+                    continue
+                start = max(lo/RATE, w.start+offset/RATE)
+                end = min(hi/RATE, w.end+offset/RATE)
+                result.append(replace(w, start=start, end=end))
+                detected[info.language] = detected.get(info.language,0) + end-start
+    return result, max(detected, key=detected.get, default=language)
 
 
 def words(model, samples):
@@ -116,14 +168,18 @@ def plan(samples, speech, tokens, duration, pause, pad, notes, post=None, speed=
 def render(src, dest, spans, speed, fps, sound_path=None):
     # Concatenate video packets and decoded PCM separately to avoid AAC priming at joins.
     durations = []
+    total_frames = total_samples = 0
     with TemporaryDirectory(dir=dest) as tmp:
         pcm, manifest = Path(tmp)/'audio.pcm', Path(tmp)/'list.txt'
         with pcm.open('wb') as sound, manifest.open('w', encoding='utf8') as listing:
             for i, (start, end) in enumerate(spans, 1):
-                clip = dest/'clips'/f'{i:03d}.mp4'
+                digits = max(3,len(str(len(spans))))
+                clip = dest/'clips'/f'{i:0{digits}d}.mp4'
                 n = max(1, round((end-start)/speed*float(fps)))
                 d = float(n/fps)
-                count = round(d*48000)
+                total_frames += n
+                count = round(total_frames*48000/fps)-total_samples
+                total_samples += count
                 vf = (f'settb=AVTB,setpts=(PTS-STARTPTS)/{speed},fps={fps},'
                       f'tpad=stop_mode=clone:stop_duration=1,trim=end_frame={n}')
                 af = (f'aresample=48000:async=1:first_pts=0,atempo={speed},'
@@ -138,8 +194,8 @@ def render(src, dest, spans, speed, fps, sound_path=None):
                 v, a, actual = probe(clip)
                 if abs(actual-d) > .002 or abs(float(a['duration'])-d) > .025:
                     raise RuntimeError(f'Ошибка длительности {clip}')
-                durations.append(actual)
-                listing.write(f"file '../clips/{clip.name}'\nduration {actual:.9f}\n")
+                durations.append(d)
+                listing.write(f"file '../clips/{clip.name}'\nduration {d:.9f}\n")
                 ff('-i', clip, '-map', '0:v', '-f', 'null', '-',
                    '-map', '0:a', '-af', f'apad,atrim=end_sample={count}',
                    '-f', 's16le', '-', stdout=sound)
@@ -319,7 +375,7 @@ def caption_groups(seq, joins, mixed=False):
     last_center = -1
     for w in (german_examples(seq) if mixed else caption_words(seq)):
         center = (w.start+w.end)/2
-        crossed = any(last_center < t <= center for t in joins)
+        crossed = bisect_right(joins,last_center) != bisect_right(joins,center)
         last_center = center
         if group and (crossed or w.start-group[-1].end > .45
                       or SENTENCE_END.search(group[-1].word)):
@@ -340,13 +396,26 @@ def caption_groups(seq, joins, mixed=False):
 
 def captions(seq, duration, path, samples, joins=(), mixed=False):
     # Refine approximate ASR times only near distinct acoustic phrase boundaries.
-    live = np.flatnonzero(np.abs(samples) > .002)
-    runs = [part for part in np.split(live, np.flatnonzero(np.diff(live)>.2*RATE)+1)
-            if len(part) > 100]
-    starts = [round(g[0]/16) for g in runs]
-    ends = [round(g[-1]/16) for g in runs]
+    starts, ends = [], []
+    first = last = count = 0
+    def flush():
+        if count > 100:
+            starts.append(round(first/16))
+            ends.append(round(last/16))
+    for offset in range(0,len(samples),30*RATE):
+        live = np.flatnonzero(np.abs(samples[offset:offset+30*RATE]) > .002) + offset
+        for group in np.split(live,np.flatnonzero(np.diff(live)>.2*RATE)+1):
+            if not len(group):
+                continue
+            if not count or group[0]-last>.2*RATE:
+                flush()
+                first, count = group[0], 0
+            last = group[-1]
+            count += len(group)
+    flush()
     def near(t, candidates):
-        nearest = min(candidates, key=lambda x: abs(x-t), default=t)
+        i = bisect_left(candidates,t)
+        nearest = min(candidates[max(0,i-1):i+1], key=lambda x: abs(x-t), default=t)
         return nearest if abs(t-nearest) <= 320 else t
     prev = 0
     with path.open('w', encoding='utf8') as out:

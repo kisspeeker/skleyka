@@ -4,6 +4,7 @@ const player=$('player'),pick=$('pick'),drop=$('drop'),go=$('go');
 let original,chart,file,active,links=[];
 const link=blob=>{const url=URL.createObjectURL(blob);links.push(url);return url};
 function free(){
+  clearCapcut();
   chart=null;
   player.querySelectorAll('track').forEach(t=>t.remove());
   $('wave').getContext('2d').clearRect(0,0,$('wave').width,$('wave').height);
@@ -98,8 +99,8 @@ function reset(message=''){
 function choose(f){
   if(!f||active)return;
   reset();
-  if(!/\.(mov|mp4)$/i.test(f.name)||!f.size||f.size>200*1024**2){
-    $('error').textContent='Поддерживаются MP4 и MOV до 200 МБ.';return;
+  if(!/\.(mov|mp4)$/i.test(f.name)||!f.size){
+    $('error').textContent='Поддерживаются MP4 и MOV.';return;
   }
   file=original=f;player.src=link(f);$('name').textContent=f.name;mode('chosen');
 }
@@ -121,6 +122,7 @@ function finish(archive,meta){
   // Keep playable media separate from binary download links for mobile Safari.
   $('zip').href=link(archive.slice(0,archive.size,'application/octet-stream'));
   player.src=link(slice('preview.mp4','video/mp4'));
+  prepareCapcut(archive,meta);
   if(meta.files['captions.srt']){
     const url=player.src;
     slice('captions.srt','text/plain').text().then(text=>{
@@ -152,7 +154,6 @@ async function runJob(resume){
   if(!resume){
     if(!file)return;
     for(const id of controls)if($(id).getClientRects().length&&!$(id).reportValidity())return;
-    if(player.duration>300){$('error').textContent='Максимальная длительность видео — 5 минут.';return}
   }
   const job=active={abort:new AbortController(),...resume};
   $('recovery').hidden=true;
@@ -162,69 +163,95 @@ async function runJob(resume){
     $('engine').textContent=engine;
     $('engine').hidden=!engine;
   };
-  async function post(path,body=''){
-    let response;
-    for(let attempt=0;attempt<4;attempt++){
+  async function restoreSaved(){
+    const item=await storeResult('get',job.id).catch(()=>null);
+    if(job!==active)return true;
+    if(!item)return false;
+    forget(job);clearServer(job);
+    active=null;openedId=job.id;
+    finish(item.archive,item.meta);
+    library().catch(()=>{});
+    return true;
+  }
+  async function post(path,body='',offset){
+    const headers={'X-Edit':'1','X-Job':job.token||''};
+    if(path==='part')headers['X-Offset']=String(offset);
+    const attempts=path==='begin'?1:4;
+    for(let attempt=0;attempt<attempts;attempt++){
       const controller=new AbortController();
       const stop=()=>controller.abort();
       job.abort.signal.addEventListener('abort',stop,{once:true});
       const timer=setTimeout(stop,path==='status'||path==='begin'?12000:90000);
       try{
         if(job.abort.signal.aborted)throw new TypeError();
-        response=await fetch('/'+path,{method:'POST',body,redirect:'manual',signal:controller.signal,
-          headers:{'X-Edit':'1','X-Job':job.token||''},cache:'no-store'});
-        if(response.status<500)break;
-      }catch{
-        if(job.abort.signal.aborted||attempt===3||path==='begin'||path==='part')throw new TypeError();
+        const response=await fetch('/'+path,{method:'POST',body,redirect:'manual',
+          signal:controller.signal,headers,cache:'no-store'});
+        const type=response.headers.get('content-type')||'';
+        if(!response.ok&&type.includes('application/json')){
+          const problem=await response.json();
+          // The server may have received the chunk just before the link dropped.
+          if(path==='part'&&response.status===409&&problem.offset===offset+body.size)return problem;
+          if(response.status===404)throw Object.assign(Error('Задание больше недоступно. Выберите ролик заново.'),{expired:true});
+          if([400,409,413,507].includes(response.status))throw Error(problem.error||'Проверьте параметры монтажа.');
+        }
+        if(response.status===413)throw Error('Сервер отклонил загрузку. Проверьте размер запроса.');
+        if(!response.ok||!type.includes(path==='result'?'application/octet-stream':'application/json'))throw new TypeError();
+        return await (path==='result'?response.blob():response.json());
+      }catch(e){
+        if(job.abort.signal.aborted)throw e;
+        if(!(e instanceof TypeError||e instanceof SyntaxError||e.name==='AbortError'))throw e;
+        if(attempt===attempts-1)throw new TypeError('Offline');
       }finally{
         clearTimeout(timer);
         job.abort.signal.removeEventListener('abort',stop);
       }
-      if(path==='begin'||path==='part')break;
       stage('Восстанавливаем связь');
       await new Promise(r=>setTimeout(r,1000*2**attempt));
     }
-    if(response.status===404&&response.headers.get('content-type')?.includes('application/json')){
-      forget(job);throw Error('Задание больше недоступно. Выберите ролик заново.');
-    }
-    if(!response.ok || !response.headers.get('content-type')?.includes(path==='result'?'application/octet-stream':'application/json')){
-      if(response.status===409||response.status===400){
-        const problem=await response.json().catch(()=>({}));
-        throw Error(problem.error||'Проверьте параметры монтажа.');
-      }
-      throw new TypeError('Offline');
-    }
-    try{return await (path==='result'?response.blob():response.json())}catch{throw new TypeError()}
   }
   const chunk=4*1024*1024;
   try{
     player.pause();mode('busy');stage('Подготовка');$('error').textContent='';
+    $('background').textContent=resume?'Проверяем состояние монтажа…':'До конца загрузки оставьте приложение открытым.';
     $('progress').scrollIntoView({block:'center'});
+    if(resume&&await restoreSaved())return;
     if(!resume){
       const language=$('language').value;
       const options={size:file.size,language:language==='ru'&&$('mixed').checked?'ru-de':language};
       for(const id of controls)options[id]=$(id+"Range").valueAsNumber;
       for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
       job.token=(await post('begin',JSON.stringify(options))).token;
+      if(job!==active){clearServer(job);return}
       for(let i=0;i<file.size;i+=chunk){
         stage('Загрузка · '+Math.round(i/file.size*100)+'%');
         if(i+chunk>=file.size){
           job.id=Date.now();
           try{localStorage.setItem(pendingKey,JSON.stringify({token:job.token,id:job.id}))}catch{}
         }
-        await post('part',file.slice(i,i+chunk,'application/octet-stream'));
+        const part=file.slice(i,i+chunk,'application/octet-stream');
+        const ack=await post('part',part,i);
+        if(job!==active)return;
+        if(ack.offset!==i+part.size)throw Error('Загрузка прервалась. Выберите ролик заново.');
       }
     }
     free();stage('Проверяем видео');
     let meta;
     while(!meta){
-      await new Promise(resolve=>setTimeout(resolve,850));
+      if(!resume||job.started){
+        await new Promise(resolve=>setTimeout(resolve,document.hidden?10000:1000));
+      }
       if(active!==job)return;
       const state=await post('status');
+      if(active!==job)return;
       if(state.uploading)throw Error('Загрузка прервалась. Выберите ролик заново.');
+      job.started=true;
+      $('background').textContent=pending()?.token===job.token
+        ?'Можно свернуть приложение. Монтаж продолжится на сервере.'
+        :'Оставьте приложение открытым. Браузер не сохраняет задание.';
       if(state.stage.startsWith('!'))throw Error(state.stage.slice(1));
       stage(state.stage);meta=state.meta;
     }
+    $('background').textContent='Монтаж готов. Результат доступен на сервере до 24 часов.';
     const parts=[];
     for(let i=0;i<meta.size;i+=chunk){
       stage('Получаем результат · '+Math.round(i/meta.size*100)+'%');
@@ -248,6 +275,7 @@ async function runJob(resume){
     if(!saved)disconnected('Не удалось сохранить в браузере. Скачайте ZIP до закрытия страницы.');
   }catch(err){
     if(active!==job)return;
+    if(err.expired&&await restoreSaved())return;
     if(err instanceof TypeError || err.message==='Передача прервалась.'){
       active=null;
       if(!job.id)clearServer(job);
@@ -308,7 +336,15 @@ cleanStart();
 library().catch(()=>{$('error').textContent='Локальное хранилище недоступно.'});
 if(pending()&&navigator.onLine)runJob(pending());
 else if(pending())disconnected('Монтаж можно продолжить при подключении к сети.');
-window.addEventListener('online',()=>{if(!active&&pending()&&!$('recovery').hidden)runJob(pending())});
+function resumePending(){
+  if(active||document.hidden||!navigator.onLine||chart||$('recovery').hidden)return;
+  const job=pending();
+  if(job)runJob(job);
+}
+window.addEventListener('online',resumePending);
+window.addEventListener('pageshow',resumePending);
+window.addEventListener('focus',resumePending);
+document.addEventListener('visibilitychange',resumePending);
 
 function makeChart(meta){
   let total=0;
@@ -372,7 +408,8 @@ $('wave').onkeydown=ev=>{
     ev.preventDefault();seek(player.currentTime+(ev.key==='ArrowLeft'?-.1:.1));
   }
 };
-player.ontimeupdate=player.onseeked=player.onloadedmetadata=draw;
+player.ontimeupdate=player.onseeked=draw;
+player.addEventListener("loadedmetadata",draw);
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
   const build=document.documentElement.dataset.build;

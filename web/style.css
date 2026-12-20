@@ -111,3 +111,10 @@ h1{margin-bottom:24px}#settings{margin:0}
   .auto-caption label{font-size:16px}
   .auto-caption{padding-top:0}
 }
+.downloads{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:8px;margin-top:16px}
+.downloads a{font-size:15px;line-height:1.25;gap:6px;padding:12px 6px;margin:0;min-height:54px}
+.downloads a:only-child,.downloads a:first-child:has(+[hidden]){grid-column:1/-1}
+#capcutNote,#background{font-size:13px;line-height:1.4}
+#capcutNote{display:block;margin:10px 0 0}
+#background:empty{display:none}
+@media(max-width:375px){.downloads a{font-size:14px}.downloads a span{display:none}}

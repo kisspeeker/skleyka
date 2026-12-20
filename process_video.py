@@ -1,4 +1,4 @@
-"""Single-use worker. The server supplies a private tmpfs working directory."""
+"""Single-use worker. The server supplies a private working directory."""
 import json, sys, zipfile
 from pathlib import Path
 from fractions import Fraction
@@ -35,9 +35,9 @@ try:
     fps = Fraction(v["avg_frame_rate"]).limit_denominator(1001)
 except (SystemExit, Exception):
     stop("Нужен исправный MP4 или MOV со звуком.")
-if not (0.3 <= d <= 300 and 1 <= fps <= 61 and max(e.info(v)) <= 4096
+if not (0 < d < float("inf") and fps > 0
         and min(e.info(v)) >= 2 and all(x%2==0 for x in e.info(v))):
-    stop("Поддерживаются ролики до 5 минут, до 4K и 60 кадров/с с чётными размерами.")
+    stop("Проверьте длительность, частоту кадров и чётность размеров кадра.")
 if v.get('color_transfer') in ('smpte2084','arib-std-b67'):
     stop("Для сохранения цвета экспортируйте HDR-видео в SDR и повторите.")
 clean = None
@@ -46,15 +46,32 @@ if options['denoise']:
     raw = base/'voice.wav'
     dest = base/'clean'
     dest.mkdir()
-    clean = dest/raw.name
-    # Mono 48 kHz speech, align the model look-ahead and pad its final window.
+    clean = base/'clean.wav'
+    # Give the model context across boundaries, then concatenate exactly
+    # the required number of cleaned samples. Keep one stream for all cuts.
+    pcm = base/'clean.pcm'
     try:
-        e.ff('-i',src,'-map','0:a:0','-af','aresample=48000:async=1:first_pts=0,apad=pad_dur=0.15',
-             '-t', d+.15, '-ar',48000,'-ac',1,'-c:a','pcm_s16le',raw)
-        stage("Убираем фоновый шум", "DeepFilterNet")
-        e.run(e.ROOT/'bin/deep-filter','-D','-a',options['strength'],'-o',dest,raw)
-        raw.unlink()
-        if not clean.is_file(): raise OSError()
+        total = round(d*48000)
+        window = e.WINDOW*3
+        with pcm.open('wb') as output:
+            for start in range(0,total,window):
+                stage(f"Убираем фоновый шум · {start*100//total}%", "DeepFilterNet")
+                end = min(total,start+window)
+                lo = max(0,start-48000)
+                hi = min(total,end+48000)
+                e.ff('-ss',lo/48000,'-i',src,'-map','0:a:0',
+                     '-af','aresample=48000:async=1:first_pts=0,apad',
+                     '-t',(hi-lo)/48000+.15,'-ar',48000,'-ac',1,'-c:a','pcm_s16le',raw)
+                e.run(e.ROOT/'bin/deep-filter','-D','-a',options['strength'],'-o',dest,raw)
+                raw.unlink()
+                filtered = dest/raw.name
+                e.ff('-i',filtered,'-af',f'apad,atrim=start_sample={start-lo}:end_sample={end-lo}',
+                     '-ar',48000,'-ac',1,'-f','s16le','-',stdout=output)
+                filtered.unlink()
+        if pcm.stat().st_size!=2*total:
+            raise OSError()
+        e.ff('-f','s16le','-ar',48000,'-ac',1,'-i',pcm,'-c:a','copy','-rf64','auto',clean)
+        pcm.unlink()
     except (OSError,e.subprocess.CalledProcessError):
         stop("Не удалось очистить звук. Отключите шумоподавление и повторите.")
 speed = options['speed']
@@ -68,15 +85,15 @@ if force_mixed:
     language = 'ru'
 detected = None
 stage("Читаем аудиодорожку", "FFmpeg")
-x = e.audio(clean or src)[:round(d*e.RATE)]
+x = e.mapped_audio(clean or src,base/'source.pcm',d)
 stage("Находим речь", "Silero VAD")
-speech = [(s['start']/e.RATE,min(s['end']/e.RATE,d)) for s in
-          e.get_speech_timestamps(x,e.VadOptions(min_silence_duration_ms=160,speech_pad_ms=0))]
+speech = list(e.speech_intervals(x))
 if speech:
     stage("Распознаём слова", "Whisper Small")
     model = e.WhisperModel(str(e.ROOT/'work/model'), device='cpu', compute_type='int8',
                            cpu_threads=2, local_files_only=True)
-    before, detected = e.transcribe(model,x,language)
+    before, detected = e.transcribe(model,x,language,
+        progress=lambda percent:stage(f"Распознаём слова · {percent}%", "Whisper Small"))
     if not any(w.probability>.45 and w.start<b and w.end>a for w in before for a,b in speech):
         model = None
 if not model and options['cut']:
@@ -86,8 +103,11 @@ def cuts(pre,post):
     # Word timestamps can cover silence. In tight mode use VAD for timing,
     # refining boundaries in quiet recordings by looking at 10 ms windows.
     frame=e.RATE//100
-    rms=e.np.mean(e.np.pad(x,(0,-len(x)%frame)).reshape(-1,frame)**2,axis=1)
-    audible=rms>1e-5
+    audible=e.np.zeros((len(x)+frame-1)//frame,dtype=bool)
+    for offset in range(0,len(x),e.WINDOW):
+        block=x[offset:offset+e.WINDOW]
+        frames=e.np.pad(block,(0,-len(block)%frame)).reshape(-1,frame)
+        audible[offset//frame:offset//frame+len(frames)]=e.np.mean(frames**2,axis=1)>1e-5
     intervals=[]
     for start,end in speech:
         lo,hi=round(start*100),round(end*100)
@@ -115,8 +135,10 @@ if options['cut']:
     pre = padding * 7 / 15
     post = padding - pre
     spans = cuts(pre,post)
-if not spans or len(spans)>180:
-    stop("Слишком много фрагментов. Увеличьте порог паузы.")
+del x
+(base/'source.pcm').unlink()
+if not spans:
+    stop("Не найдены фрагменты для монтажа.")
 folder = base / 'render'
 (folder/'clips').mkdir(parents=True)
 sound = clean
@@ -132,25 +154,26 @@ if options['level']:
     try:
         e.ff('-i',clean or src,'-map','0:a:0','-af',filters,'-t',d,
              '-ar',48000,'-ac',1 if clean or a.get('channels')==1 else 2,
-             '-c:a','pcm_s24le',sound)
+             '-c:a','pcm_s24le','-rf64','auto',sound)
     except e.subprocess.CalledProcessError:
         stop("Не удалось выровнять громкость.")
 stage("Собираем клипы", "FFmpeg")
 preview,length,lengths = e.render(src,folder,spans,speed,fps,sound)
 if options['level']: sound.unlink()
-audio = e.audio(preview)
+src.unlink()
+if clean: clean.unlink()
+audio = e.mapped_audio(preview,base/'preview.pcm',length)
 if model:
     stage("Сверяем речь после монтажа", "Whisper Small")
     hints = e.german_hints(before, force_mixed) if force_mixed or language is None else None
-    after, detected = e.transcribe(model,audio,language,hints)
+    after, detected = e.transcribe(model,audio,language,hints,
+        progress=lambda percent:stage(f"Сверяем речь · {percent}%", "Whisper Small"))
     mixed = force_mixed or (language is None and (bool(hints) or e.german_context(after)))
     if after:
         e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1],mixed=mixed)
     notes.extend(f"Проверить слово {w.word.strip()} на {w.start:.2f} с" for w in e.missing(before,after))
 if not (folder/'captions.srt').exists():
     notes.append("Нет распознанных субтитров.")
-src.unlink()
-if clean: clean.unlink()
 stage("Готовим архив")
 summary = f"{d:.2f} → {length:.2f} с, скорость {speed:g}×"
 review = [summary]
@@ -166,22 +189,26 @@ review += list(dict.fromkeys(notes))
 files = [preview, folder/'review.txt']
 if (folder/'captions.srt').exists(): files.append(folder/'captions.srt')
 files.extend(sorted((folder/'clips').glob('*.mp4')))
-if sum(f.stat().st_size for f in files)>500*1024**2:
-    stop("Архив больше 500 МБ. Выберите ролик короче.")
-meta = dict(language=detected,duration=round(length,2),original=d,count=len(spans),
-            check=bool(notes),files={},
+width,height=e.info(v)
+meta = dict(width=width,height=height,fps=float(fps),language=detected,duration=round(length,2),original=d,count=len(spans),
+            check=bool(notes),files={},clipFiles=[],
             spans=[[float(a),float(b)] for a,b in spans],
             lengths=lengths,noise=options['denoise'])
 # Fixed-size summary of peak levels for a clickable timeline in the browser.
 peaks = e.np.array([e.np.max(e.np.abs(chunk),initial=0)
                     for chunk in e.np.array_split(audio,480)])
 meta['peaks'] = e.np.rint(100*e.np.sqrt(peaks/max(float(peaks.max()),1e-7))).astype(int).tolist()
+del audio
+(base/'preview.pcm').unlink()
 with zipfile.ZipFile('result.zip','w',compression=zipfile.ZIP_STORED) as archive:
     for f in files:
         name = f.relative_to(folder).as_posix()
         archive.write(f,name)
         if name in ('preview.mp4','captions.srt'):
             meta['files'][name] = [archive.fp.tell()-f.stat().st_size, archive.fp.tell()]
+        elif name.startswith("clips/"):
+            meta["clipFiles"].append([archive.fp.tell()-f.stat().st_size, archive.fp.tell()])
         f.unlink()
+    meta['previewCRC']=archive.getinfo('preview.mp4').CRC
 meta['size']=Path('result.zip').stat().st_size
 Path('meta.json').write_text(json.dumps(meta))

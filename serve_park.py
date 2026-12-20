@@ -1,14 +1,25 @@
-"""Private one-job preview. Inputs stay in RAM. Unconfirmed exports expire after a day."""
+"""Private one-job preview. Temporary files use RAM or private scratch space. Unconfirmed exports expire after a day."""
 import hashlib, shutil, json, os, re, secrets, signal, subprocess, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent
 CHUNK=4*1024**2
-LIMIT=200*1024**2
+RESERVE=128*1024**2
 OUTBOX=ROOT/'.pending-results'
 OUTBOX.mkdir(mode=0o700,exist_ok=True)
 TTL=86400
+
+def available(path):
+    return max(0,shutil.disk_usage(path).free-RESERVE)
+
+def scratch(size):
+    # Small jobs can stay in tmpfs. Large ones can use the private data volume.
+    ram=Path('/dev/shm')
+    if ram.is_dir() and available(ram)>=max(1024**3,5*size):
+        return ram
+    return OUTBOX
+
 
 def result_dir(token):
     return OUTBOX/hashlib.sha256(token.encode()).hexdigest()
@@ -17,8 +28,12 @@ def archive_job(job):
     target=result_dir(job.token)
     with tempfile.TemporaryDirectory(dir=OUTBOX) as tmp:
         folder=Path(tmp)
-        shutil.copyfile(job.path/'result.zip',folder/'result.zip')
         (folder/'meta.json').write_text(json.dumps(job.meta))
+        if job.path.parent==OUTBOX:
+            os.link(job.path/'result.zip',folder/'result.zip')
+        else:
+            if available(OUTBOX)<job.meta['size']: raise OSError('Insufficient storage')
+            shutil.copyfile(job.path/'result.zip',folder/'result.zip')
         folder.rename(target)
     job.clear()
 
@@ -38,7 +53,7 @@ class Job:
     def __init__(self, size, options):
         self.token=secrets.token_hex(32)
         self.size,self.options=size,options
-        self.directory=tempfile.TemporaryDirectory(dir='/dev/shm',prefix='splice-')
+        self.directory=tempfile.TemporaryDirectory(dir=scratch(size),prefix='splice-')
         self.path=Path(self.directory.name)
         self.offset=0
         self.stage="Загружаем видео"
@@ -56,7 +71,7 @@ class Job:
         if current is self: current=None
 
     def start(self):
-        self.deadline=time.monotonic()+3600
+        self.deadline=float("inf")
         self.process=subprocess.Popen(
             [str(ROOT/'.venv/bin/python'),str(ROOT/'process_video.py'),json.dumps(self.options)],
             cwd=self.path, stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -78,6 +93,7 @@ class Job:
             else:
                 self.meta=json.loads((self.path/'meta.json').read_text())
 
+                self.meta['uploaded']=self.size
                 try:
                     archive_job(self)
                 except OSError:
@@ -89,11 +105,18 @@ def expire():
         if time.monotonic()-last_sweep>60 or not last_sweep:
             last_sweep=time.monotonic()
             for folder in OUTBOX.iterdir():
+                if current and current.path==folder: continue
                 if folder.is_dir() and time.time()-folder.stat().st_mtime>=TTL:
                     shutil.rmtree(folder,ignore_errors=True)
-        if current and time.monotonic()>=current.deadline: current.clear()
+        if current and time.monotonic()>=current.deadline:
+            current.clear()
+        if current and current.process and current.process.poll() is None and not available(current.path):
+            # Leave room for the OS and expose the error to the returning client.
+            current.stage='!Недостаточно свободного места для монтажа на сервере.'
+            try: os.killpg(current.process.pid,signal.SIGKILL)
+            except ProcessLookupError: pass
 
-def api(route, token, body):
+def api(route, token, body, offset=None):
     global current
     with lock:
         expire()
@@ -107,12 +130,14 @@ def api(route, token, body):
             flags={'cut','denoise','level'}
             for k,v in dict(keep=.15,pause=.35,strength=18,denoise=False,level=True,gain=8).items():
                 opts.setdefault(k,v)
-            if (type(size)!=int or not 0<size<=LIMIT or set(opts)!=set(ranges)|flags
+            if (type(size)!=int or size<=0 or set(opts)!=set(ranges)|flags
                 or any(type(opts[k])!=bool for k in flags)
                 or any(type(opts[k]) not in (int,float) or not lo<=opts[k]<=hi
                        for k,(lo,hi) in ranges.items())):
                 raise ValueError
             if language!='auto': opts['language']=language
+            if size>available(scratch(size)):
+                return 507,{'error':'На сервере недостаточно места для загрузки видео.'}
             current=Job(size,opts)
             return 200,{'token':current.token}
         if re.fullmatch('[a-f0-9]{64}',token):
@@ -123,6 +148,7 @@ def api(route, token, body):
                     return 200,{}
                 if time.time()-folder.stat().st_mtime<TTL:
                     meta=json.loads((folder/'meta.json').read_text())
+                    if route=='/part': return 409,{'offset':meta.get('uploaded')}
                     if route=='/status': return 200,{'stage':'Монтаж готов','meta':meta}
                     if route=='/result': return read_part(folder,meta,body)
         j=current
@@ -134,8 +160,13 @@ def api(route, token, body):
             j.clear()
             return 200,{}
         if route=='/status':
-            return 200,{'stage':j.stage,'meta':j.meta,'uploading':not j.process}
+            return 200,{'stage':j.stage,'meta':j.meta,'uploading':not j.process,'offset':j.offset}
+        if route=='/part' and offset is not None and int(offset)!=j.offset:
+            return 409,{'offset':j.offset,'error':'Позиция загрузки изменилась.'}
         if route=='/part' and not j.process and body and j.offset+len(body)<=j.size:
+            if len(body)>available(j.path):
+                j.clear()
+                return 507,{'error':'Закончилось место для загрузки видео.'}
             try:
                 with (j.path/'source.mov').open('ab') as f: f.write(body)
                 j.offset+=len(body)
@@ -164,6 +195,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         routes={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         routes.update({
+            '/capcut.js':('capcut.js','text/javascript'),
+            '/export.js':('export.js','text/javascript'),
             '/favicon.svg':('favicon.svg','image/svg+xml'),
             '/favicon.ico':('favicon.ico','image/x-icon'),
             '/manifest.webmanifest':('manifest.webmanifest','application/manifest+json; charset=utf-8'),
@@ -178,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
         if entry[0] in ('sw.js','index.html'):
             # Changing any shell file triggers a new worker and an isolated cache.
             digest=hashlib.sha256((web/'sw.js').read_bytes())
-            for asset in ('index.html','style.css','app.js','favicon.svg','favicon.ico','manifest.webmanifest'):
+            for asset in ('index.html','style.css','app.js','capcut.js','export.js','favicon.svg','favicon.ico','manifest.webmanifest'):
                 digest.update(hashlib.sha256((web/asset).read_bytes()).digest())
             data=data.replace(b'__BUILD__',digest.hexdigest()[:20].encode())
         self.reply(200,data,entry[1])
@@ -192,9 +225,9 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<=n<=(CHUNK if self.path=='/part' else 1024): raise ValueError
             data=self.rfile.read(n)
             if len(data)!=n: raise ValueError
-            code,result=api(self.path,self.headers.get('X-Job',''),data)
+            code,result=api(self.path,self.headers.get('X-Job',''),data,self.headers.get('X-Offset'))
         except (ValueError,KeyError,TypeError,AttributeError): return self.reply(400,{})
-        except OSError: return self.reply(503,{'error':'Недостаточно временной памяти. Попробуйте файл поменьше.'})
+        except OSError: return self.reply(507,{'error':'Не удалось записать файл. Проверьте свободное место на сервере.'})
         self.reply(code,result,'application/octet-stream' if isinstance(result,bytes) else 'application/json')
 
 class Server(ThreadingHTTPServer):
