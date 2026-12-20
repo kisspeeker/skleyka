@@ -438,7 +438,7 @@ function applySettings(values){
   $('tuning').hidden=!$('cut').checked;
   $('sound').hidden=!$('denoise').checked;
   $('levelSettings').hidden=!$('level').checked;
-  advanced.open=Object.keys(changes()).some(id=>advanced.contains($(id)) && (id!=='mixed'||!$('alsoGerman').hidden));
+  advanced.open=false;
   saveSettings();
 }
 form.onsubmit=event=>event.preventDefault();
