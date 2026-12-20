@@ -21,7 +21,7 @@
 <h1>Черновой монтаж</h1>
 
 <p role="alert" id="error"></p>
-<section id="queue" hidden><h2>Монтажи</h2><small id="hint"></small><div id="tasks"></div><div id="library" hidden><small>Временное хранение</small><div id="saved"></div></div></section>
+<section id="queue" hidden><small id="hint"></small><div id="tasks"></div><div id="library" hidden><small>Временное хранение</small><div id="saved"></div></div></section>
 <div class="layout">
 <section class="source">
 <div id="editor">
@@ -54,7 +54,7 @@
 <input type="text" id="speed" inputmode="decimal" enterkeyhint="done" value="1"></div>
 <div class="auto-caption"><label for="language">Язык речи</label>
 <select id="language"><option value="auto">Авто</option><option value="ru">Русский</option><option value="de">Немецкий</option></select> <span class="model">Whisper Small</span></div>
-<details><summary>Дополнительные настройки</summary>
+<details><summary>Дополнительно</summary>
 <label id="alsoGerman" hidden><input type="checkbox" id="mixed">Немецкие вставки</label>
 <div class="line"></div>
 <label><input type="checkbox" id="cut" checked>Сократить паузы <span class="model">Silero VAD</span></label>
@@ -71,6 +71,13 @@
 <input type="text" id="keep" inputmode="decimal" enterkeyhint="done" value="0.15"></div>
 </div>
 <div class="line"></div>
+<label><input type="checkbox" id="level" checked>Выровнять громкость <span class="model">FFmpeg</span></label>
+<div id="levelSettings"><div class="control">
+<label for="gain">Макс. усиление, дБ</label>
+<input type="range" aria-label="Максимальное усиление" id="gainRange" min="1" max="20" step="1" value="8">
+<button type="button" class="restore" aria-label="Сбросить — Макс. усиление" title="Вернуть исходное значение" disabled>Сброс</button>
+<input type="text" id="gain" inputmode="numeric" enterkeyhint="done" value="8"></div></div>
+<div class="line"></div>
 <label><input type="checkbox" id="denoise">Шумоподавление <span class="model">DeepFilterNet</span></label>
 <div id="sound" hidden><div class="control">
 <label for="strength">Снижение шума, дБ</label>
@@ -78,13 +85,6 @@
 <button type="button" class="restore" aria-label="Сбросить — Снижение шума" title="Вернуть исходное значение" disabled>Сброс</button>
 <input type="text" id="strength" inputmode="numeric" enterkeyhint="done" value="18"></div>
 <small>Звук станет моно</small></div>
-<div class="line"></div>
-<label><input type="checkbox" id="level" checked>Выровнять громкость <span class="model">FFmpeg</span></label>
-<div id="levelSettings"><div class="control">
-<label for="gain">Макс. усиление, дБ</label>
-<input type="range" aria-label="Максимальное усиление" id="gainRange" min="1" max="20" step="1" value="8">
-<button type="button" class="restore" aria-label="Сбросить — Макс. усиление" title="Вернуть исходное значение" disabled>Сброс</button>
-<input type="text" id="gain" inputmode="numeric" enterkeyhint="done" value="8"></div></div>
 </details>
 <button id="go" type="button" class="primary" disabled>Смонтировать <span>→</span></button>
 </fieldset></form>

@@ -94,7 +94,7 @@ h1{margin-bottom:24px}#settings{margin:0}
 #options summary::-webkit-details-marker{display:none}
 #options summary::after{content:"";width:8px;height:8px;border:solid #656980;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 5px 4px 12px}
 #options details[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
-#library small{display:block;margin:6px 0 14px}
+#library small{display:block;margin:0 0 14px}
 #saved div{display:flex;justify-content:space-between;border-top:1px solid #e5e6ef}
 #saved button{font-size:14px;background:transparent;color:#503ace;border:0;padding:12px 0}
 #saved button:last-child{color:#9a3643}
@@ -119,7 +119,7 @@ h1{margin-bottom:24px}#settings{margin:0}
 #capcutNote{display:block;overflow-wrap:anywhere;margin:10px 0 0}
 @media(max-width:375px){.downloads :is(a,button){font-size:14px}.downloads a span{display:none}}
 #queue{margin-bottom:18px}
-#queue h2{margin:0}
+#hint:empty+#tasks .task:first-child{border-top:0;padding-top:0}
 #hint:not(:empty){display:block;margin:6px 0 12px}
 .task{display:flex;align-items:center;gap:12px;border-top:1px solid #e5e6ef;padding:10px 0}
 .task>div{flex:1;min-width:0}
