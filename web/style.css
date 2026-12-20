@@ -70,7 +70,8 @@ input:invalid{border-color:#b72d4d}input[type=range]{height:28px}
 #go{margin:0}
 #submitBar{position:sticky;bottom:0;background:white;z-index:2;padding:12px 0}
 main{overflow-anchor:none}
-#library .row{min-height:40px}
+#library .row{justify-content:flex-end}
+#saved>div:first-child{border-top:0}
 #more{font-size:14px;color:#503ace;min-height:44px}
 #saved:not(.expanded)>div:nth-child(n+3){display:none}
 #saved.expanded,#tasks{max-height:32vh;overflow-y:auto;overscroll-behavior:contain}

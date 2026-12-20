@@ -49,7 +49,7 @@ function storeResult(action,key,value){
       const tx=db.transaction('exports',action.startsWith('get')?'readonly':'readwrite');
       const store=tx.objectStore('exports');
       if(action==='prune'){
-        const keys=[],removed=[];
+        const entries=[],removed=[];
         let next=Infinity;
         const cursor=store.openCursor();
         cursor.onsuccess=()=>{
@@ -60,12 +60,12 @@ function storeResult(action,key,value){
             entry.delete();
             removed.push(entry.key);
           }else{
-            keys.push(entry.key);
+            entries.push({id:entry.key,end});
             next=Math.min(next,end);
           }
           entry.continue();
         };
-        tx.oncomplete=()=>resolve({keys,removed,next});
+        tx.oncomplete=()=>resolve({entries,removed,next});
         tx.onabort=()=>reject(tx.error);
         db.close();
         return;
@@ -88,23 +88,26 @@ function limitHistory(expanded){
 }
 $('more').onclick=()=>limitHistory($('more').getAttribute('aria-expanded')!=='true');
 async function library(){
-  const {keys,removed,next}=await storeResult('prune');
+  const {entries,removed,next}=await storeResult('prune');
   for(const id of removed){
     try{localStorage.removeItem('skleyka.name.'+id)}catch{}
   }
-  if(openedId!==null&&!keys.includes(openedId))reset();
+  if(openedId!==null&&!entries.some(entry=>entry.id===openedId))reset();
   clearTimeout(expiryTimer);
   if(Number.isFinite(next))expiryTimer=setTimeout(refreshLibrary,Math.max(0,Math.min(week,next-Date.now())));
-  $('library').hidden=!keys.length;
+  $('library').hidden=!entries.length;
   updateQueue();
   $('saved').replaceChildren();
-  for(const id of keys.reverse()){
+  for(const {id,end} of entries.reverse()){
     const row=document.createElement('div'),open=document.createElement('button'),del=document.createElement('button');
     open.textContent=new Date(id).toLocaleString('ru-RU');
     try{
       const name=localStorage.getItem('skleyka.name.'+id);
       if(name)open.textContent=name+' · '+open.textContent;
     }catch{}
+    const expiry=document.createElement('small');
+    expiry.textContent='Удаление '+new Date(end).toLocaleDateString('ru-RU');
+    open.append(expiry);
     open.onclick=async()=>{
       if(file&&!confirm('Открыть монтаж и сбросить выбранное видео?'))return;
 
