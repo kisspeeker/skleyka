@@ -1,70 +1,79 @@
 'use strict';
-let exportGeneration=0;
+let exportAbort;
 function clearCapcut(){
-  exportGeneration++;
-  const project=$('capcut');
-  project.hidden=true;
-  project.removeAttribute('href');
-  $('capcutNote').hidden=true;
-  $('shareClips').hidden=true;
-  $('shareClips').onclick=null;
-  $('shareMessage').textContent='';
-  player.onloadedmetadata=null;
-}
-
-function prepareSharing(archive,spans,generation){
-  if(!spans?.length||!navigator.share||!navigator.canShare)return;
-  const button=$('shareClips'),message=$('shareMessage');
-  let index=0;
-  function batch(){
-    let files=spans.slice(index,index+10).map(([start,end],i)=>{
-      const name=String(index+i+1).padStart(Math.max(3,String(spans.length).length),'0');
-      return new File([archive.slice(start,end)],name+'.mp4',{type:'video/mp4'});
-    });
-    while(files.length&&!navigator.canShare({files}))files.pop();
-    if(!files.length){
-      button.hidden=true;
-      if(index)message.textContent='Для остальных клипов используйте ZIP.';
-      return;
-    }
-    const end=index+files.length;
-    button.textContent=end===spans.length&&!index?'Поделиться клипами':
-      'Поделиться · '+(index+1)+(files.length>1?'–'+end:'')+' из '+spans.length;
-    button.hidden=false;
-    button.onclick=async()=>{
-      button.disabled=true;
-      try{
-        await navigator.share({files});
-        if(generation!==exportGeneration)return;
-        index=end===spans.length?0:end;
-        message.textContent='';
-        batch();
-      }catch(e){
-        if(generation===exportGeneration&&e.name!=='AbortError')
-          message.textContent='Не удалось передать клипы. Скачайте ZIP.';
-      }finally{button.disabled=false}
-    };
-  }
+  exportAbort?.abort();
+  const button=$('capcut');
   button.disabled=false;
-  batch();
+  button.onclick=null;
+  $('capcutNote').hidden=true;
+  $('capcutNote').textContent='';
 }
-
 function prepareCapcut(archive,meta){
-  const generation=exportGeneration,note=$('capcutNote');
-  try{prepareSharing(archive,meta.clipFiles,generation)}catch{ /* ZIP is always available */ }
-  async function prepare(){
-    try{
-      const project=await window.capcutProject(archive,meta);
-      if(generation!==exportGeneration)return;
-      $('capcut').href=link(project);
-      $('capcut').hidden=false;
-      note.textContent='Проект для CapCut на Windows · экспериментальный формат. Прямой импорт на iPhone не подтверждён.';
-    }catch{
-      if(generation!==exportGeneration)return;
-      note.textContent='Не удалось собрать проект CapCut. Доступен обычный ZIP.';
-    }
+  const button=$('capcut'),note=$('capcutNote');
+  button.textContent='Открыть в CapCut';
+  button.onclick=async()=>{
+    if(!confirm('Отправить смонтированное видео и субтитры в CapCut? Видео будет доступно всем, у кого есть ссылка на него.'))return;
+    const popup=window.open('about:blank','_blank');
+    if(popup)popup.opener=null;
+    button.disabled=true;
     note.hidden=false;
-  }
-  if(meta.width&&meta.height||player.videoWidth)prepare();
-  else player.onloadedmetadata=prepare;
+    note.textContent='Подключаем CapCut…';
+    exportAbort=new AbortController();
+    const {signal}=exportAbort;
+    let key='',sent=false;
+    async function api(action,body='',offset=0){
+      const response=await fetch('/capcut/'+action,{method:'POST',body,signal,redirect:'error',
+        headers:{'X-Edit':'1','X-Job':key,'X-Offset':String(offset)}});
+      const data=await response.json();
+      if(data.error||!response.ok)throw Error(data.error||'Ошибка CapCut');
+      return data;
+    }
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,2000));
+    try{
+      const draft=await cloudDraft(archive,meta);
+      const login=await api('start');
+      key=login.key;
+      if(login.laptop){
+        popup?.close();
+        note.textContent='Для входа откройте на ноутбуке со Склейкой личную ссылку на 10 минут. '+login.laptop;
+      }else{
+        note.textContent='После входа вернитесь сюда. ';
+        const a=document.createElement('a');
+        a.href=login.auth;a.rel='noopener noreferrer';a.target='_blank';a.textContent='Войти в CapCut';
+        note.append(a);
+        if(popup)popup.location.replace(login.auth);
+      }
+      for(;;){
+        const state=await api('status');
+        if(state.ready)break;
+        if(state.pair){
+          if(document.hidden){await wait();continue}
+          const pin=prompt('Введите код со страницы входа на ноутбуке');
+          if(!pin)throw Error('Вход отменён');
+          await api('pair',pin);
+        }else await wait();
+      }
+      const video=archive.slice(...meta.files['preview.mp4']);
+      const chunk=4*1024**2;
+      for(let i=0;i<video.size;i+=chunk){
+        note.textContent='Подготовка видео · '+Math.floor(i/video.size*100)+'%';
+        await api('part',video.slice(i,i+chunk),i);
+      }
+      sent=true;
+      await api('save',draft);
+      for(;;){
+        const state=await api('status');
+        if(state.url){
+          note.textContent='Проект сохранён в CapCut Web';
+          button.onclick=()=>window.open(state.url,'_blank','noopener,noreferrer');
+          return;
+        }
+        note.textContent=state.status;
+        await wait();
+      }
+    }catch(e){
+      if(!signal.aborted)note.textContent=sent?'Проверьте проекты в CapCut перед повтором. '+e.message:e.message;
+      try{if(popup?.location.href==='about:blank')popup.close()}catch{}
+    }finally{if(!signal.aborted)button.disabled=false}
+  };
 }

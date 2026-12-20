@@ -1,4 +1,5 @@
 """Private one-job preview. Temporary files use RAM or private scratch space. Unconfirmed exports expire after a day."""
+import capcloud
 import hashlib, shutil, json, os, re, secrets, signal, subprocess, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -193,6 +194,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command!='HEAD': self.wfile.write(data)
     def do_GET(self):
+        if self.path.startswith(('/capcut/callback?', '/capcut/login?')):
+            result=capcloud.callback(self.path)
+            if result and result.startswith('https://'):
+                self.send_response(302)
+                self.send_header('Location',result)
+                self.send_header('Cache-Control','no-store')
+                self.send_header('Referrer-Policy','no-referrer')
+                self.end_headers()
+                return
+            return self.reply(200,(result or 'Ссылка устарела').encode(),'text/plain; charset=utf-8')
         routes={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         routes.update({
             '/capcut.js':('capcut.js','text/javascript'),
@@ -222,16 +233,21 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.connection.settimeout(45)
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<=n<=(CHUNK if self.path=='/part' else 1024): raise ValueError
+            if not 0<=n<=(CHUNK if self.path in ('/part','/capcut/part','/capcut/save') else 1024): raise ValueError
             data=self.rfile.read(n)
             if len(data)!=n: raise ValueError
+            if self.path.startswith('/capcut/'):
+                return self.reply(*capcloud.handle(self.path,self.headers.get('X-Job',''),data,
+                    self.headers.get('Origin',''),self.headers.get('X-Offset')))
             code,result=api(self.path,self.headers.get('X-Job',''),data,self.headers.get('X-Offset'))
         except (ValueError,KeyError,TypeError,AttributeError): return self.reply(400,{})
         except OSError: return self.reply(507,{'error':'Не удалось записать файл. Проверьте свободное место на сервере.'})
         self.reply(code,result,'application/octet-stream' if isinstance(result,bytes) else 'application/json')
 
 class Server(ThreadingHTTPServer):
-    def service_actions(self): expire()
+    def service_actions(self):
+        expire()
+        capcloud.expire()
 
 if __name__=='__main__':
     server=Server((os.getenv('HOST','127.0.0.1'),int(os.getenv('PORT',3000))),Handler)

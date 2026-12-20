@@ -8,3 +8,4 @@
 !process_video.py
 !web/
 !web/**
+!capcloud.py
