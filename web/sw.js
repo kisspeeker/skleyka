@@ -41,3 +41,7 @@ self.addEventListener('fetch',event=>{
     return await cache.match(key)||fetch(req);
   })());
 });
+
+self.addEventListener('message',event=>{
+  if(event.data==='GET_BUILD')event.source?.postMessage({type:'BUILD',build});
+});

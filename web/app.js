@@ -413,31 +413,57 @@ player.addEventListener("loadedmetadata",draw);
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
   const build=document.documentElement.dataset.build;
-  let edited=false,checking=false;
-  $('settings').addEventListener('input',()=>{edited=true});
-  const idle=()=>!document.hidden&&!edited&&!active&&!pending()&&!original&&!chart&&!file&&
-    !$('error').textContent&&!$('settings').contains(document.activeElement);
-  async function check(){
-    if(checking||!navigator.onLine||document.hidden)return;
-
-    checking=true;
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),8000);
-    try{
-      const res=await fetch('/?check='+Date.now(),{cache:'no-store',redirect:'error',signal:controller.signal});
-      if(!res.ok)return;
-      const version=(await res.text()).match(/<html lang="ru" data-build="([a-f0-9]{20})"/)?.[1];
-      if(version&&version!==build){
-        await install(version).catch(()=>{});
-        if(idle())location.replace('/?v='+version);
+  const sw=navigator.serviceWorker;
+  const settings=$('settings');
+  const fields=[...settings.querySelectorAll('input[id]:not([type=file]),select[id]')];
+  const key='skleyka.updateSettings';
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(key));
+    sessionStorage.removeItem(key);
+    if(saved){
+      for(const field of fields){
+        if(!Object.hasOwn(saved,field.id))continue;
+        if(field.type==='checkbox')field.checked=saved[field.id];
+        else field.value=saved[field.id];
+        field.dispatchEvent(new Event(field.type==='text'?'input':'change'));
       }
-    }catch{}finally{clearTimeout(timer);checking=false}
+    }
+  }catch{}
+  let registration,checking=false,waiting=false,reloading=false;
+  function applyUpdate(){
+    if(!waiting||reloading||document.hidden||!navigator.onLine||active||pending()||
+       original||chart||file||$('error').textContent||settings.querySelector('input[type=text]:focus,select:focus,input[type=range]:active'))return;
+    try{
+      sessionStorage.setItem(key,JSON.stringify(Object.fromEntries(fields.map(field=>
+        [field.id,field.type==='checkbox'?field.checked:field.value]))));
+    }catch{return}
+    reloading=true;
+    location.reload();
   }
-  const install=version=>navigator.serviceWorker.register('/sw.js?v='+version,{updateViaCache:'none'});
-  if(navigator.onLine)install(build).catch(()=>{});
+  const askVersion=()=>sw.controller?.postMessage('GET_BUILD');
+  sw.addEventListener('message',event=>{
+    if(event.source!==sw.controller||event.data?.type!=='BUILD')return;
+    waiting=event.data.build!==build;
+    applyUpdate();
+  });
+  sw.addEventListener('controllerchange',askVersion);
+  settings.addEventListener('focusout',()=>queueMicrotask(applyUpdate));
+  $('clear').addEventListener('click',applyUpdate);
+  $('cancel').addEventListener('click',applyUpdate);
+  async function check(){
+    if(checking||document.hidden||!navigator.onLine)return;
+    checking=true;
+    try{
+      if(!registration)registration=await sw.register('/sw.js',{updateViaCache:'none'});
+      else await registration.update();
+      if(!registration.installing&&!registration.waiting)askVersion();
+    }catch{
+      // Retry when the app returns to the foreground or reconnects.
+    }finally{checking=false}
+  }
   document.addEventListener('visibilitychange',check);
   window.addEventListener('online',check);
   window.addEventListener('pageshow',check);
   window.addEventListener('focus',check);
-  if(location.search.startsWith('?v=')||location.search.startsWith('?fresh='))history.replaceState(null,'','/');
+  check();
 }
