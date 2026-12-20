@@ -3,7 +3,10 @@ const $=id=>document.getElementById(id);
 const player=$('player'),pick=$('pick'),drop=$('drop'),go=$('go');
 let original,chart,file,links=[];
 const link=blob=>{const url=URL.createObjectURL(blob);links.push(url);return url};
+let designSession;
 function free(){
+  designSession?.abort();
+  $('designBlock').hidden=true;
   clearCapcut();
   chart=null;
   player.querySelectorAll('track').forEach(t=>t.remove());
@@ -95,7 +98,7 @@ async function library(){
         }
       }
       await storeResult('delete',id);
-      try{localStorage.removeItem('skleyka.name.'+id)}catch{}
+      try{localStorage.removeItem('skleyka.name.'+id);localStorage.removeItem('skleyka.design.'+id)}catch{}
       if(openedId===id)reset();
       await library();
     };
@@ -134,6 +137,14 @@ function finish(archive,meta){
   $('zip').href=link(archive.slice(0,archive.size,'application/octet-stream'));
   player.src=link(slice('preview.mp4','video/mp4'));
   prepareCapcut(archive,meta);
+  const {signal}=designSession=new AbortController();
+  import('/decor.js?v='+document.documentElement.dataset.build).then(({mount})=>{
+    if(signal.aborted)return;
+    mount({archive,meta,id:openedId,player,signal,prepare:(video,info)=>{
+      clearCapcut();prepareCapcut(video,info);
+    }});
+    $('designBlock').hidden=false;
+  }).catch(console.error);
   if(meta.files['captions.srt']){
     const url=player.src;
     slice('captions.srt','text/plain').text().then(text=>{

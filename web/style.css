@@ -152,3 +152,15 @@ main{overflow-anchor:none}
 .task button:last-child{color:#9a3643}
 #saved button:first-child{overflow-wrap:anywhere;text-align:left}
 #saved div{gap:12px}
+.screen{position:relative}
+.screen video{display:block}
+#overlay{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#designBlock{padding:14px 0;border-top:1px solid #e5e6ef}
+#designBlock label,#designBlock summary{display:block;margin:10px 0 6px;font-size:15px;font-weight:600}
+#designBlock summary{cursor:pointer;display:list-item}
+#designBlock select,#designBlock textarea,#designBlock input{display:block;width:100%;min-width:0;max-width:100%;margin:6px 0 12px;font:inherit}
+#designBlock select,#designBlock textarea{padding:10px;background:white;color:inherit;border:1px solid #daddee;border-radius:10px;font-size:16px}
+#designBlock output{float:right;color:#5142cf}
+#designNote:not(:empty){display:block;margin-top:12px}
+#bake{margin-top:12px}
+@media(max-width:900px){#designBlock{margin-top:12px}}

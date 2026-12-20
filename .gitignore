@@ -15,3 +15,5 @@ __pycache__/
 /.pending-results/
 
 /netbird-root.crt
+
+/decor/node_modules/
