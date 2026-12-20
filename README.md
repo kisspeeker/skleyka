@@ -2,13 +2,14 @@
 
 Сервис для чернового монтажа видео. Сокращает паузы, убирает шум и выравнивает громкость. Готовое видео, отдельные клипы и субтитры SRT можно скачать одним архивом.
 
-## Windows · Docker Desktop (Linux, x86-64)
+## Локальный запуск в Docker
 
-Из папки проекта запустите `docker compose up -d --build` и откройте [Склейку](http://127.0.0.1:3000/). Первая сборка скачает модели. Остановка — `docker compose down`.
+- [Windows 11](NETBIRD.md)
+- [macOS · Intel и Apple Silicon](MACOS.md)
+- [Linux · Ubuntu и Debian x86-64](LINUX.md)
+- [Подключение iPhone к Mac или Linux через NetBird](MESH.md)
 
-[Пошаговый запуск на Windows и iPhone через Docker и NetBird](NETBIRD.md)
-
-## Запуск на Ubuntu 24.04 x86_64
+## Без Docker на Ubuntu 24.04 x86_64
 
 В корне репозитория выполните команды установки и запуска.
 
