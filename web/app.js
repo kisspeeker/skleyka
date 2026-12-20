@@ -382,6 +382,7 @@ for(const id of controls){
   restore.onclick=()=>{
     slider.value=slider.defaultValue;
     display();
+    saveSettings();
   };
   slider.oninput=display;
   input.oninput=parse;
@@ -393,19 +394,66 @@ for(const id of controls){
     }
   };
 }
-function cleanStart(){
-  reset();
-  $('settings').reset();
+const form=$('settings'),advanced=form.querySelector('details');
+const preferencesKey='skleyka.settings.v1';
+const fields=[...form.querySelectorAll('input[type=text],input[type=checkbox],select')];
+function changes(){
+  const values={};
+  for(const field of fields){
+    const toggle=field.type==='checkbox',numeric=field.type==='text';
+    const value=toggle?field.checked:numeric?field.dataset.value:field.value;
+    const initial=toggle?field.defaultChecked:numeric?$(field.id+'Range').defaultValue:field.options[0].value;
+    if(value!==initial)values[field.id]=value;
+  }
+  return values;
+}
+function saveSettings(){
+  const values=changes();
+  $('defaults').hidden=!Object.keys(values).length;
+  try{
+    if($('defaults').hidden)localStorage.removeItem(preferencesKey);
+    else localStorage.setItem(preferencesKey,JSON.stringify(values));
+  }catch{
+    try{sessionStorage.setItem(preferencesKey,JSON.stringify(values))}catch{return false}
+  }
+  return true;
+}
+function applySettings(values){
+  form.reset();
   for(const id of controls)$(id+'Range').oninput();
+  for(const field of fields){
+    const value=values?.[field.id];
+    if(field.type==='checkbox'){
+      if(typeof value==='boolean')field.checked=value;
+    }else if(field.type==='text'&&typeof value==='string'){
+      field.value=value.replace('.',',');
+      if(!field.oninput())$(field.id+'Range').oninput();
+    }else if(field.tagName==='SELECT'&&[...field.options].some(o=>o.value===value)){
+      field.value=value;
+    }
+  }
   $('language').onchange();
   $('tuning').hidden=!$('cut').checked;
   $('sound').hidden=!$('denoise').checked;
   $('levelSettings').hidden=!$('level').checked;
+  advanced.open=Object.keys(changes()).some(id=>advanced.contains($(id)) && (id!=='mixed'||!$('alsoGerman').hidden));
+  saveSettings();
 }
-$('settings').onsubmit=event=>event.preventDefault();
+form.onsubmit=event=>event.preventDefault();
+form.addEventListener('input',saveSettings);
+form.addEventListener('change',saveSettings);
+$('defaults').onclick=()=>applySettings({});
 
 if('scrollRestoration' in history)history.scrollRestoration='manual';
-cleanStart();
+reset();
+let preferences;
+try{preferences=JSON.parse(localStorage.getItem(preferencesKey))}catch{}
+try{
+  preferences??=JSON.parse(sessionStorage.getItem(preferencesKey)||sessionStorage.getItem('skleyka.updateSettings'));
+  sessionStorage.removeItem('skleyka.updateSettings');
+  sessionStorage.removeItem(preferencesKey);
+}catch{}
+applySettings(preferences);
 library().catch(()=>{$('error').textContent='Локальное хранилище недоступно'});
 try{
   const records=Object.keys(localStorage).filter(k=>k.startsWith(prefix)||k===pendingKey);
@@ -489,7 +537,7 @@ player.addEventListener("loadedmetadata",draw);
 
 if(new URLSearchParams(location.search).has('fresh'))history.replaceState(null,'','/');
 const refreshApp=$('refreshApp');
-let saveSettings=()=>{};
+
 refreshApp.onclick=async()=>{
   if(refreshApp.disabled)return;
   refreshApp.disabled=true;
@@ -525,28 +573,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   const build=document.documentElement.dataset.build;
   const sw=navigator.serviceWorker;
   const settings=$('settings');
-  const fields=[...settings.querySelectorAll('input[id]:not([type=file]),select[id]')];
-  const key='skleyka.updateSettings';
-  try{
-    const saved=JSON.parse(sessionStorage.getItem(key));
-    sessionStorage.removeItem(key);
-    if(saved){
-      for(const field of fields){
-        if(!Object.hasOwn(saved,field.id))continue;
-        if(field.type==='checkbox')field.checked=saved[field.id];
-        else field.value=saved[field.id];
-        field.dispatchEvent(new Event(field.type==='text'?'input':'change'));
-      }
-    }
-  }catch{}
   let registration,checking=false,waiting=false,reloading=false;
-  saveSettings=()=>{
-    try{
-      sessionStorage.setItem(key,JSON.stringify(Object.fromEntries(fields.map(field=>
-        [field.id,field.type==='checkbox'?field.checked:field.value]))));
-      return true;
-    }catch{return false}
-  };
   function applyUpdate(){
     if(!waiting||reloading||document.hidden||!navigator.onLine||tasks.size||
        original||chart||file||$('error').textContent||settings.querySelector('input[type=text]:focus,select:focus,input[type=range]:active'))return;

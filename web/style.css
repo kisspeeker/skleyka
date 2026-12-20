@@ -66,7 +66,8 @@ h1{margin-bottom:24px}#settings{margin:0}
 
 @media(max-width:420px){label{gap:7px}h1{margin-bottom:15px}}
 
-.panel .primary{margin-top:16px}
+#go{margin-top:16px}
+#defaults{display:block;margin:12px auto 0;padding:8px;color:#503ace;font-size:14px}
 #tuning .control{margin:9px 0}
 
 

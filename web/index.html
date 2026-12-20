@@ -18,7 +18,6 @@
 <header><button type="button" id="refreshApp" class="brand" title="Обновить приложение" aria-label="Склейка — обновить приложение"><img src="/favicon.svg" width="36" height="36" alt="">Склейка</button>
 </header>
 <main>
-<h1>Черновой монтаж</h1>
 
 <p role="alert" id="error"></p>
 <section id="queue" hidden><small id="hint"></small><div id="tasks"></div><div id="library" hidden><small>Временное хранение</small><div id="saved"></div></div></section>
@@ -86,6 +85,7 @@
 <input type="text" id="strength" inputmode="numeric" enterkeyhint="done" value="18"></div>
 <small>Звук станет моно</small></div>
 </details>
+<button type="button" id="defaults" hidden>Сбросить настройки</button>
 <button id="go" type="button" class="primary" disabled>Смонтировать <span>→</span></button>
 </fieldset></form>
 <div id="result" hidden>
