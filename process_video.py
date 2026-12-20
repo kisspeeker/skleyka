@@ -158,7 +158,16 @@ if options['level']:
     except e.subprocess.CalledProcessError:
         stop("Не удалось выровнять громкость")
 stage("Собираем клипы", "FFmpeg")
-preview,length,lengths = e.render(src,folder,spans,speed,fps,sound)
+copied = False
+if (speed == 1 and spans == [(0,d)] and v['codec_name'] in ('h264','hevc')
+        and (sound or a['codec_name']=='aac')):
+    try:
+        preview,length,lengths = e.copy_full_video(src,folder,d,sound)
+        copied = True
+    except (e.subprocess.CalledProcessError, RuntimeError, KeyError, ValueError):
+        (folder/'preview.mp4').unlink(missing_ok=True)
+if not copied:
+    preview,length,lengths = e.render(src,folder,spans,speed,fps,sound)
 if options['level']: sound.unlink()
 src.unlink()
 if clean: clean.unlink()
@@ -180,7 +189,7 @@ if not (folder/'captions.srt').exists():
     notes.append("Нет распознанных субтитров")
 stage("Готовим архив")
 summary = f"{d:.2f} → {length:.2f} с, скорость {speed:g}×"
-review = [summary]
+review = [summary, 'Видео без перекодирования' if copied else 'Видео H.264 · CRF 18']
 if options['level']: review.append(f"Выравнивание громкости · до +{options['gain']} дБ")
 if clean: review.append(f"DeepFilterNet · до {options['strength']} дБ · моно")
 if options['cut']:

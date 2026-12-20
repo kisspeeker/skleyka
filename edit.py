@@ -9,6 +9,7 @@ import json
 import math
 from pathlib import Path
 import re
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
@@ -163,6 +164,29 @@ def plan(samples, speech, tokens, duration, pause, pad, notes, post=None, speed=
         result[-1][1] = min(duration, stop)
         last = stop
     return pad_spans(result, duration, speed, pad, post)
+
+
+def copy_full_video(src, dest, duration, sound_path=None):
+    """Remux uninterrupted footage, encoding only explicitly processed audio."""
+    preview = dest/'preview.mp4'
+    clip = dest/'clips'/'001.mp4'
+    inputs = ['-i',src]
+    if sound_path:
+        inputs.extend(['-i',sound_path])
+    audio = ['-c:a','copy'] if not sound_path else [
+        '-c:a','aac','-b:a','192k','-af',f'apad,atrim=duration={duration}']
+    ff(*inputs,'-map','0:V:0','-map','1:a:0' if sound_path else '0:a:0',
+       '-c:v','copy',*audio,'-movflags','+faststart',preview)
+    _, a, length = probe(preview)
+    if abs(length-duration)>.01 or abs(float(a['duration'])-length)>.025:
+        raise RuntimeError('Сдвиг звука при копировании')
+    ff('-i',preview,'-f','null','-')
+    # Embedding subtitles later replaces the clip via an atomic rename.
+    try:
+        clip.hardlink_to(preview)
+    except OSError:
+        shutil.copyfile(preview,clip)
+    return preview,length,[length]
 
 
 def render(src, dest, spans, speed, fps, sound_path=None):
