@@ -93,21 +93,7 @@ function prepareCapcut(archive,meta){
   const ios=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
   if(ios){
-    const video=archive.slice(...meta.files['preview.mp4'],'video/mp4');
-    const data={files:[new File([video],'montage.mp4',{type:video.type})]};
-    function download(){
-      const a=document.createElement('a');
-      a.href=player.src;
-      a.download='montage.mp4';
-      a.target='_blank';
-      a.rel='noopener';
-      a.click();
-    }
-    if(!navigator.share || !navigator.canShare?.(data)){
-      button.textContent='Скачать MP4';
-      button.onclick=download;
-      return;
-    }
+    button.hidden=true;
     exportAbort=new AbortController();
     const {signal}=exportAbort;
     const clips=$('shareClips');
@@ -115,43 +101,33 @@ function prepareCapcut(archive,meta){
       note.textContent=message;
       note.hidden=false;
     }
-    async function share(payload,separate){
-      try{
-        await navigator.share(payload);
-      }catch(error){
-        if(error.name==='AbortError' || signal.aborted)return;
-        if(separate)warn('Не удалось передать клипы вместе');
-        else{
-          warn('Не удалось открыть меню iOS');
-          button.textContent='Скачать MP4';
-          button.onclick=download;
-        }
-      }
+    function fallback(){
+      clips.hidden=true;
+      warn('Клипы доступны в архиве ZIP');
     }
-    button.textContent='Поделиться целиком';
-    button.onclick=()=>share(data,false);
-    if(meta.count>1 || (meta.tagged && !meta.embedded)){
-      clips.hidden=false;
-      clips.disabled=true;
-      clips.textContent='Поделиться клипами ('+meta.count+')';
-      clipFiles(archive,meta.count,signal).then(files=>{
-        if(signal.aborted)return;
-        const batch={files};
-        if(!navigator.canShare(batch)){
-          clips.hidden=true;
-          warn('iOS не принимает весь набор клипов');
-          return;
+    if(!navigator.share || !navigator.canShare)return fallback();
+    clips.hidden=false;
+    clips.disabled=true;
+    clips.textContent='Скачать клипы ('+meta.count+')';
+    clipFiles(archive,meta.count,signal).then(files=>{
+      if(signal.aborted)return;
+      const batch={files};
+      if(!navigator.canShare(batch))return fallback();
+      clips.onclick=async()=>{
+        note.hidden=true;
+        try{
+          await navigator.share(batch);
+        }catch(error){
+          if(error.name!=='AbortError' && !signal.aborted)warn('Не удалось передать клипы вместе');
         }
-        clips.onclick=()=>share(batch,true);
-        clips.disabled=false;
-      }).catch(()=>{
-        if(signal.aborted)return;
-        clips.hidden=true;
-        warn('Не удалось подготовить клипы');
-      });
-    }
+      };
+      clips.disabled=false;
+    }).catch(()=>{
+      if(!signal.aborted)fallback();
+    });
     return;
   }
+  button.hidden=false;
   button.textContent='Открыть в CapCut';
   button.onclick=async()=>{
     if(!confirm('Отправить смонтированное видео и субтитры в CapCut? Видео будет доступно всем, у кого есть ссылка на него'))return;

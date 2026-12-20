@@ -122,8 +122,6 @@ main{overflow-anchor:none}
   .auto-caption label{font-size:16px}
   .auto-caption{padding-top:0}
 }
-.fileDownloads{display:flex;gap:8px}
-.fileDownloads a{flex:1;min-width:0}
 .downloads{display:grid;grid-template-columns:100%;gap:8px;padding:10px 0;background:white;position:sticky;bottom:0;z-index:2}
 @media(min-width:901px){.panel:has(#result:not([hidden])){position:sticky;top:16px}}
 @media(max-width:900px){
@@ -135,7 +133,7 @@ main{overflow-anchor:none}
   .downloads,#submitBar{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 }
 .downloads :is(a,button){font-size:15px;line-height:1.25;gap:6px;padding:12px 6px;margin:0;min-height:54px}
-.downloads a:only-child,.downloads a:first-child:has(+[hidden]){grid-column:1/-1}
+.downloads #zip{display:flex;align-items:center;justify-content:center;justify-self:center;min-height:44px;padding:6px 12px;font-size:14px;color:#5042bc;font-weight:500}
 #capcutNote{font-size:13px;line-height:1.4}
 #capcutNote{display:block;overflow-wrap:anywhere;margin:10px 0 0}
 @media(max-width:375px){.downloads :is(a,button){font-size:14px}.downloads a span{display:none}}
