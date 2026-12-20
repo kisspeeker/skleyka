@@ -233,7 +233,7 @@ async function runJob(resume){
       const subscription=await notificationSubscription();
       if(job!==active)return;
       if(subscription)options.subscription=subscription;
-      for(const id of controls)options[id]=$(id+"Range").valueAsNumber;
+      for(const id of controls)options[id]=Number($(id).dataset.value);
       for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
       job.token=(await post('begin',JSON.stringify(options))).token;
       if(job!==active){clearServer(job);return}
@@ -309,6 +309,7 @@ for(const id of controls){
   const input=$(id),slider=$(id+'Range');
   const restore=input.closest('.control').querySelector('.restore');
   const display=()=>{
+    input.dataset.value=slider.value;
     input.value=slider.value.replace('.',',');
     input.setCustomValidity('');
     restore.disabled=slider.value===slider.defaultValue;
@@ -320,8 +321,9 @@ for(const id of controls){
     const valid=format.test(raw)&&value>=+slider.min&&value<=+slider.max;
     const bounds=[slider.min,slider.max].map(n=>n.replace('.',',')).join(' до ');
     input.setCustomValidity(valid?'':'Введите '+(slider.step==='1'?'целое число':'число с точностью до сотых')+' от '+bounds);
-    if(valid)slider.value=raw.endsWith('.')?String(value):raw;
-    restore.disabled=valid&&slider.value===slider.defaultValue;
+    // The range snaps to its step, but typed values retain hundredths.
+    if(valid)slider.value=input.dataset.value=String(value);
+    restore.disabled=valid&&value===Number(slider.defaultValue);
     return valid;
   };
   restore.onclick=()=>{
@@ -330,7 +332,7 @@ for(const id of controls){
   };
   slider.oninput=display;
   input.oninput=parse;
-  input.onblur=()=>{if(parse())display()};
+  input.onblur=()=>{if(parse())input.value=input.dataset.value.replace('.',',')};
   input.onkeydown=event=>{
     if(event.key==='Enter'){
       event.preventDefault();
