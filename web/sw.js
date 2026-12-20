@@ -29,6 +29,7 @@ async function launch(){
 }
 self.addEventListener('fetch',event=>{
   const req=event.request,url=new URL(req.url);
+  if(req.cache==='no-store'||req.cache==='reload')return;
   if(req.method!=='GET'||url.origin!==location.origin)return;
   if(req.mode==='navigate'&&url.pathname==='/'&&(!url.search||url.searchParams.has('v'))){
     event.respondWith(launch());

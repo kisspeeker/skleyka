@@ -411,6 +411,44 @@ $('wave').onkeydown=ev=>{
 player.ontimeupdate=player.onseeked=draw;
 player.addEventListener("loadedmetadata",draw);
 
+if(new URLSearchParams(location.search).has('fresh'))history.replaceState(null,'','/');
+const refreshApp=$('refreshApp');
+let saveSettings=()=>{};
+refreshApp.onclick=async()=>{
+  if(refreshApp.disabled)return;
+  refreshApp.disabled=true;
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
+  try{
+    const url='/?fresh='+Date.now();
+    const options={cache:'no-store',redirect:'error',signal:controller.signal};
+    const response=await fetch(url,options);
+    const build=(await response.text()).match(/data-build="([a-f0-9]{20})"/)?.[1];
+    if(!response.ok||!build)throw Error();
+    if(navigator.serviceWorker?.controller){
+      const registration=await navigator.serviceWorker.getRegistration();
+      await registration?.update();
+      // An unchanged worker won't reinstall. Refresh its shell atomically.
+      if(build===document.documentElement.dataset.build){
+        const cache=await caches.open('skleyka-shell-'+build);
+        const paths=['/',...Array.from(document.querySelectorAll('script[src],link[rel="stylesheet"]'),
+          node=>node.src||node.href)];
+        await cache.addAll(paths.map(path=>new Request(path,options)));
+      }
+    }
+    if((active||pending()||original||chart||file)&&
+       !confirm('Обновить приложение? Текущая работа может прерваться. Сохранённые монтажи останутся.')){
+      refreshApp.disabled=false;
+      return;
+    }
+    saveSettings();
+    location.replace(url);
+  }catch{
+    refreshApp.disabled=false;
+    alert('Не удалось обновить приложение. Проверьте подключение и доступ к стенду.');
+  }finally{clearTimeout(timeout)}
+};
+
 if ('serviceWorker' in navigator && window.isSecureContext) {
   const build=document.documentElement.dataset.build;
   const sw=navigator.serviceWorker;
@@ -430,13 +468,17 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     }
   }catch{}
   let registration,checking=false,waiting=false,reloading=false;
-  function applyUpdate(){
-    if(!waiting||reloading||document.hidden||!navigator.onLine||active||pending()||
-       original||chart||file||$('error').textContent||settings.querySelector('input[type=text]:focus,select:focus,input[type=range]:active'))return;
+  saveSettings=()=>{
     try{
       sessionStorage.setItem(key,JSON.stringify(Object.fromEntries(fields.map(field=>
         [field.id,field.type==='checkbox'?field.checked:field.value]))));
-    }catch{return}
+      return true;
+    }catch{return false}
+  };
+  function applyUpdate(){
+    if(!waiting||reloading||document.hidden||!navigator.onLine||active||pending()||
+       original||chart||file||$('error').textContent||settings.querySelector('input[type=text]:focus,select:focus,input[type=range]:active'))return;
+    if(refreshApp.disabled||!saveSettings())return;
     reloading=true;
     location.reload();
   }
