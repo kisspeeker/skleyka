@@ -1,5 +1,4 @@
 'use strict';
-let pushSubscription=null;
 const $=id=>document.getElementById(id);
 const player=$('player'),pick=$('pick'),drop=$('drop'),go=$('go');
 let original,chart,file,active,links=[];
@@ -219,7 +218,9 @@ async function runJob(resume){
     if(!resume){
       const language=$('language').value;
       const options={size:file.size,language:language==='ru'&&$('mixed').checked?'ru-de':language};
-      if($('notify').checked&&pushSubscription)options.subscription=pushSubscription.toJSON();
+      const subscription=await notificationSubscription();
+      if(job!==active)return;
+      if(subscription)options.subscription=subscription;
       for(const id of controls)options[id]=$(id+"Range").valueAsNumber;
       for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
       job.token=(await post('begin',JSON.stringify(options))).token;
@@ -335,7 +336,6 @@ $('settings').onsubmit=event=>event.preventDefault();
 
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 cleanStart();
-setupNotifications();
 library().catch(()=>{$('error').textContent='Локальное хранилище недоступно'});
 if(pending()&&navigator.onLine)runJob(pending());
 else if(pending())disconnected('Монтаж можно продолжить при подключении к сети');
@@ -456,7 +456,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   const build=document.documentElement.dataset.build;
   const sw=navigator.serviceWorker;
   const settings=$('settings');
-  const fields=[...settings.querySelectorAll('input[id]:not([type=file]):not(#notify),select[id]')];
+  const fields=[...settings.querySelectorAll('input[id]:not([type=file]),select[id]')];
   const key='skleyka.updateSettings';
   try{
     const saved=JSON.parse(sessionStorage.getItem(key));
@@ -513,44 +513,24 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   check();
 }
 
-async function setupNotifications(){
+async function notificationSubscription(){
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return;
-  const box=$('notify'),error=$('notifyError');
   try{
-    const {key}=await (await fetch('/push-key',{cache:'no-store'})).json();
-    const bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
-    const registration=await navigator.serviceWorker.ready;
-    const manager=registration.pushManager;
-    if(!manager)return;
-    const saved=await manager.getSubscription();
-    if(saved&&Notification.permission==='granted'&&
-       bytes.every((v,i)=>new Uint8Array(saved.options.applicationServerKey)[i]===v)){
-      pushSubscription=saved;
-      box.checked=true;
-    }
-    $('notifyRow').hidden=false;
-    box.onchange=async()=>{
-      error.hidden=true;
-      box.disabled=true;
-      go.disabled=true;
-      try{
-        if(box.checked){
-          if(await Notification.requestPermission()!=='granted')throw Error();
-          const old=await manager.getSubscription();
-          if(old&&!pushSubscription)await old.unsubscribe();
-          pushSubscription=await manager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
-        }else{
-          await pushSubscription?.unsubscribe();
-          pushSubscription=null;
-        }
-      }catch{
-        box.checked=!!pushSubscription;
-        error.textContent='Проверьте разрешение на уведомления в настройках устройства';
-        error.hidden=false;
-      }finally{
-        box.disabled=false;
-        go.disabled=!file||!!active;
+    const permission=Notification.permission==='default'
+      ?await Notification.requestPermission():Notification.permission;
+    if(permission!=='granted')return;
+    const subscribe=async()=>{
+      const {key}=await (await fetch('/push-key',{cache:'no-store'})).json();
+      const bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+      const manager=(await navigator.serviceWorker.ready).pushManager;
+      const saved=await manager.getSubscription();
+      if(saved){
+        const oldKey=new Uint8Array(saved.options.applicationServerKey);
+        if(bytes.every((v,i)=>oldKey[i]===v))return saved.toJSON();
+        await saved.unsubscribe();
       }
+      return (await manager.subscribe({userVisibleOnly:true,applicationServerKey:bytes})).toJSON();
     };
-  }catch{ /* Push is optional */ }
+    return await Promise.race([subscribe(),new Promise(resolve=>setTimeout(resolve,4000))]);
+  }catch{ /* Continue editing when push is unavailable */ }
 }
