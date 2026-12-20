@@ -54,7 +54,7 @@ input:invalid{border-color:#b72d4d}input[type=range]{height:28px}
 
 #jumps{margin:10px 0 0;text-align:center}#jumps button{border:1px solid #e0dfeb;border-radius:10px;width:44px;height:44px;display:grid;place-items:center;padding:0;appearance:none;color:#5640d0;flex:none}
 #jumps button:disabled{color:#bdbccc;cursor:default}
-#again{background:#f8f7ff}#clear{margin:0 0 18px;min-height:48px}
+#again{background:#f8f7ff}#clear{gap:9px;margin:0 0 18px;min-height:48px}
 .brand img{pointer-events:none}
 @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}.source{position:static}#drop{min-height:210px}main{max-width:650px}.layout{padding:16px}}
 @media(max-width:480px){.panel{min-width:0}#tuning label{font-size:14px}#jumps button{width:40px;height:40px}.control input[type=text]{padding:2px}#drop{min-height:180px}}
@@ -67,7 +67,15 @@ h1{margin-bottom:24px}#settings{margin:0}
 
 @media(max-width:420px){label{gap:7px}h1{margin-bottom:15px}}
 
-#go{margin-top:16px}
+#go{margin:0}
+#submitBar{position:sticky;bottom:0;background:white;z-index:2;padding:12px 0}
+main{overflow-anchor:none}
+#library .row{min-height:40px}
+#more{font-size:14px;color:#503ace;min-height:44px}
+#saved:not(.expanded)>div:nth-child(n+3){display:none}
+#saved.expanded,#tasks{max-height:32vh;overflow-y:auto;overscroll-behavior:contain}
+#saved button:first-child{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#saved button:last-child{flex:none}
 #defaults{display:block;margin:12px auto 0;padding:8px;color:#503ace;font-size:14px}
 #tuning .control{margin:9px 0}
 
@@ -96,7 +104,7 @@ h1{margin-bottom:24px}#settings{margin:0}
 #options summary::-webkit-details-marker{display:none}
 #options summary::after{content:"";width:8px;height:8px;border:solid #656980;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 5px 4px 12px}
 #options details[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
-#library small{display:block;margin:0 0 14px}
+#library small{display:block}
 #saved div{display:flex;justify-content:space-between;border-top:1px solid #e5e6ef}
 #saved button{font-size:14px;background:transparent;color:#503ace;border:0;padding:12px 0}
 #saved button:last-child{color:#9a3643}
@@ -117,10 +125,12 @@ h1{margin-bottom:24px}#settings{margin:0}
 .downloads{display:grid;grid-template-columns:100%;gap:8px;padding:10px 0;background:white;position:sticky;bottom:0;z-index:2}
 @media(min-width:901px){.panel:has(#result:not([hidden])){position:sticky;top:16px}}
 @media(max-width:900px){
-  .layout:has(#result:not([hidden])){display:block}
-  .panel:has(#result:not([hidden])),#result:not([hidden]){display:contents}
+  .layout{display:block}
+  .panel{display:contents}
+  #settings{margin-top:20px}
+  #result:not([hidden]){display:contents}
   #result h2{margin-top:18px}
-  .downloads{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+  .downloads,#submitBar{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 }
 .downloads :is(a,button){font-size:15px;line-height:1.25;gap:6px;padding:12px 6px;margin:0;min-height:54px}
 .downloads a:only-child,.downloads a:first-child:has(+[hidden]){grid-column:1/-1}

@@ -20,8 +20,8 @@
 <main>
 
 <p role="alert" id="error"></p>
-<section id="queue" hidden><small id="hint"></small><div id="tasks"></div><div id="library" hidden><small>Временное хранение</small><div id="saved"></div></div></section>
-<button type="button" class="plain" id="clear" hidden>Новый монтаж</button>
+<button type="button" class="plain" id="clear" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Новый монтаж</button>
+<section id="queue" hidden><small id="hint"></small><div id="tasks"></div><div id="library" hidden><div class="row"><small>Временное хранение</small><button type="button" id="more" aria-controls="saved" aria-expanded="false" hidden></button></div><div id="saved"></div></div></section>
 <section class="layout">
 <div class="source">
 <div id="editor">
@@ -87,8 +87,8 @@
 <small>Звук станет моно</small></div>
 </details>
 <button type="button" id="defaults" hidden>Сбросить настройки</button>
-<button id="go" type="button" class="primary" disabled>Смонтировать <span>→</span></button>
 </fieldset></form>
+<div id="submitBar"><button id="go" type="button" class="primary" disabled>Смонтировать <span>→</span></button></div>
 <div id="result" hidden>
 <h2>Монтаж готов</h2><p id="stats"></p>
 <div class="downloads"><a class="primary" id="zip" target="_blank" rel="noopener" download="montage.zip">Скачать ZIP <span>↓</span></a>

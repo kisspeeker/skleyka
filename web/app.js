@@ -19,7 +19,7 @@ function mode(state){
   $('timeline').hidden=state!=='done';
   drop.hidden=state!=='empty';
   $('chosen').hidden=state==='empty';
-  $('options').hidden=state==='done';
+  $('settings').hidden=$('submitBar').hidden=state==='done';
   $('clear').hidden=state!=='done';
   $('result').hidden=state!=='done';$('replace').hidden=state==='done';
   go.disabled=state!=='chosen';
@@ -50,6 +50,16 @@ function storeResult(action,key,value){
     };
   });
 }
+function limitHistory(expanded){
+  const count=$('saved').childElementCount;
+  const more=$('more');
+  more.hidden=count<=2;
+  expanded=expanded&&!more.hidden;
+  more.setAttribute('aria-expanded',String(expanded));
+  more.textContent=expanded?'Свернуть':'Все ('+count+')';
+  $('saved').classList.toggle('expanded',expanded);
+}
+$('more').onclick=()=>limitHistory($('more').getAttribute('aria-expanded')!=='true');
 async function library(){
   const keys=await storeResult('getAllKeys');
   $('library').hidden=!keys.length;
@@ -91,6 +101,7 @@ async function library(){
     };
     row.append(open,del);$('saved').append(row);
   }
+  limitHistory($('more').getAttribute('aria-expanded')==='true');
 }
 function reset(message=''){
   openedId=null;
@@ -109,12 +120,12 @@ pick.onchange=()=>choose(pick.files[0]);
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
 drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.ondragleave();choose(e.dataTransfer.files[0])};
-$('again').onclick=()=>{choose(original);window.scrollTo(0,0)};
+$('again').onclick=()=>{choose(original)};
 $('cut').onchange=()=>{$('tuning').hidden=!$('cut').checked};
 $('denoise').onchange=()=>{$('sound').hidden=!$('denoise').checked};
 $('language').onchange=()=>{$('alsoGerman').hidden=$('language').value!=='ru'};
 $('level').onchange=()=>{$('levelSettings').hidden=!$('level').checked};
-$('clear').onclick=()=>{reset();window.scrollTo(0,0)};
+$('clear').onclick=()=>{reset()};
 
 function finish(archive,meta){
   free();mode('done');$('again').hidden=!original;
@@ -135,7 +146,6 @@ function finish(archive,meta){
     });
   }
   makeChart(meta);
-  $('clear').scrollIntoView({block:'start'});
   // Count only removed source ranges, independently of playback speed.
   let cursor=0,removed=0,count=0;
   for(const [start,end] of [...meta.spans,[meta.original,meta.original]]){
@@ -236,7 +246,6 @@ go.onclick=()=>{
   const id=lastId=Math.max(Date.now(),lastId+1);
   enqueue({source:file,name:file.name,id,options,subscription:notificationSubscription()});
   reset();
-  $('queue').scrollIntoView({block:'nearest'});
 };
 async function runJob(job){
   const stage=job.stage;
@@ -543,7 +552,6 @@ const refreshApp=$('refreshApp');
 refreshApp.onclick=async()=>{
   if(file&&!confirm('Сбросить выбранное видео?'))return;
   reset();
-  window.scrollTo(0,0);
   if(refreshApp.disabled||tasks.size||!navigator.onLine)return;
   refreshApp.disabled=true;
   const controller=new AbortController();
