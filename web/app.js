@@ -20,6 +20,7 @@ function mode(state){
   drop.hidden=state!=='empty';
   $('chosen').hidden=state==='empty';
   $('options').hidden=state==='done';
+  $('clear').hidden=state!=='done';
   $('result').hidden=state!=='done';$('replace').hidden=state==='done';
   go.disabled=state!=='chosen';
   player.setAttribute('aria-label',state==='done'?'Монтаж':'Исходник');
@@ -178,9 +179,9 @@ function enqueue(job){
   const row=document.createElement('div');
   row.className='task';
   const info=document.createElement('div'),name=document.createElement('strong');
-  const status=document.createElement('small'),model=document.createElement('span');
+  const status=document.createElement('small');
   name.textContent=job.name||new Date(job.id).toLocaleString('ru-RU');
-  model.className='model';
+  status.className='working';
   info.append(name,status);
   const cancel=document.createElement('button'),retry=document.createElement('button');
   cancel.textContent='Отменить';
@@ -189,9 +190,8 @@ function enqueue(job){
   row.append(info,retry,cancel);
   $('tasks').append(row);
   Object.assign(job,{row,cancel,retry,stage(message){
-    const [label,engine]=message.split('\t');
-    status.textContent=label;
-    if(engine){model.textContent=engine;status.append(model)}
+    status.textContent=message.split('\t')[0];
+    status.classList.toggle('working',!job.failed && retry.hidden && !job.abort.signal.aborted);
   }});
   tasks.set(job.id,job);
   job.stage(job.source?'Ожидание загрузки':'Проверяем монтаж');
@@ -211,6 +211,7 @@ function enqueue(job){
   };
   retry.onclick=()=>{
     retry.hidden=true;job.failed=false;
+    job.stage("Проверяем монтаж");
     runJob(job);
   };
   updateQueue();
@@ -328,6 +329,7 @@ async function runJob(job){
     try{
       await storeResult('put',job.id,{archive,meta,token:meta.temporary?null:job.token});
     }catch{
+      job.failed=true;
       job.stage('Нет места в браузере');
       job.retry.textContent='Открыть';
       job.retry.hidden=false;
@@ -539,7 +541,10 @@ if(new URLSearchParams(location.search).has('fresh'))history.replaceState(null,'
 const refreshApp=$('refreshApp');
 
 refreshApp.onclick=async()=>{
-  if(refreshApp.disabled)return;
+  if(file&&!confirm('Сбросить выбранное видео?'))return;
+  reset();
+  window.scrollTo(0,0);
+  if(refreshApp.disabled||tasks.size||!navigator.onLine)return;
   refreshApp.disabled=true;
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),15000);
@@ -547,15 +552,10 @@ refreshApp.onclick=async()=>{
   let navigate=false;
   try{
     const res=await fetch(url,{cache:'no-store',redirect:'manual',signal:controller.signal});
-    const login=res.type==='opaqueredirect'||[401,403].includes(res.status)||
-      (res.ok&&!/data-build="[a-f0-9]{20}"/.test(await res.text()));
-    if(!login&&!res.ok){
-      alert('Стенд недоступен · Код '+res.status);
-      return;
-    }
-    const busy=tasks.size||original||chart||file;
-    const message=login?'Возможно, нужен повторный вход · Открыть стенд?':'Обновить приложение?';
-    if((busy||login)&&!confirm(message+(busy?' Текущая работа может прерваться':'')))return;
+    const latest=res.ok?(await res.text()).match(/data-build="([a-f0-9]{20})"/)?.[1]:null;
+    if(tasks.size||original||chart||file||latest===document.documentElement.dataset.build)return;
+    const login=res.type==='opaqueredirect'||[401,403].includes(res.status)||(res.ok&&!latest);
+    if(!latest&&(!login||!confirm('Возможно, нужен повторный вход · Открыть стенд?')))return;
     saveSettings();
     // Top-level navigation can follow the host's sign-in redirect.
     location.replace(url);

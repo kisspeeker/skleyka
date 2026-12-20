@@ -15,7 +15,7 @@
 <script defer src="/export.js?v=__BUILD__"></script>
 <script defer src="/app.js?v=__BUILD__"></script></head>
 <body>
-<header><button type="button" id="refreshApp" class="brand" title="Обновить приложение" aria-label="Склейка — обновить приложение"><img src="/favicon.svg" width="36" height="36" alt="">Склейка</button>
+<header><button type="button" id="refreshApp" class="brand" title="На главную" aria-label="Склейка — на главную"><img src="/favicon.svg" width="36" height="36" alt="">Склейка</button>
 </header>
 <main>
 
@@ -34,6 +34,7 @@
 <small>MP4 или MOV</small>
 </button>
 <div id="chosen" hidden>
+<button type="button" id="clear" hidden>Новый монтаж</button>
 <video playsinline controls controlslist="nodownload" preload="metadata" id="player"></video>
 <div id="timeline" hidden>
 <canvas id="wave" width="1200" height="150" tabindex="0" role="slider" aria-label="Перемотка по исходнику · Серым показаны вырезанные участки" aria-valuemin="0"></canvas>
@@ -93,7 +94,7 @@
 <div class="downloads"><a class="primary" id="zip" target="_blank" rel="noopener" download="montage.zip">Скачать ZIP <span>↓</span></a>
 <button type="button" class="plain" id="capcut">Открыть в CapCut</button></div>
 <small id="capcutNote" role="status" hidden></small>
-<button class="plain" id="again">Вернуться к настройкам</button><button class="plain" id="clear">Новый монтаж</button>
+<button class="plain" id="again">Вернуться к настройкам</button>
 </div>
 </div></section>
 </main></body></html>
