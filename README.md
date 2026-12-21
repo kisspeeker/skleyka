@@ -58,3 +58,7 @@ node --test test_share.cjs
 ```
 
 Порядок прямого импорта проверен на iPhone в версии `ios-clip-order-confirmed`
+
+## Лицензия
+
+Код Склейки распространяется по лицензии [MIT](LICENSE)
