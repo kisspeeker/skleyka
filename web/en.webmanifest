@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "SQLEYQA — Rough cut",
+  "short_name": "SQLEYQA",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f7fb",
+  "theme_color": "#f6f7fb",
+  "icons": [
+    {"src": "https://raw.githubusercontent.com/kisspeeker/skleyka/ade4b4e76162e57897b3b391dc3b5b9969a3d72b2ae6508b57270ea978710efd/web/icon-192.png", "sizes":"192x192","type":"image/png"},
+    {"src": "https://raw.githubusercontent.com/kisspeeker/skleyka/ade4b4e76162e57897b3b391dc3b5b9969a3d72b2ae6508b57270ea978710efd/web/icon-512.png", "sizes":"512x512","type":"image/png"},
+    {"src": "https://raw.githubusercontent.com/kisspeeker/skleyka/ade4b4e76162e57897b3b391dc3b5b9969a3d72b2ae6508b57270ea978710efd/web/icon-maskable.png", "sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

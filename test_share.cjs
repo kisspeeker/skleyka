@@ -15,14 +15,14 @@ test('iOS receives only the numbered clips in timeline order',{timeout:3000},asy
     header.writeUInt16LE(name.length,26);
     parts.push(header,name,name);
   }
-  const ui={capcut:{},capcutNote:{},shareClips:{}};
+  const ui={capcut:{},capcutNote:{dataset:{},querySelector:()=>null},shareClips:{dataset:{}}};
   let ready,shared;
   const prepared=new Promise(resolve=>{ready=resolve});
   const navigator={userAgent:'iPhone',canShare(data){
     if(data.files.length>1)ready();
     return true;
   },share(data){shared=data.files}};
-  const context={navigator,File,TextDecoder,AbortController,$:id=>ui[id]};
+  const context={t:key=>key,navigator,File,TextDecoder,AbortController,$:id=>ui[id]};
   vm.runInNewContext(fs.readFileSync(__dirname+'/web/export.js','utf8'),context);
   context.prepareCapcut(new Blob(parts),{count:15,files:{'preview.mp4':[0,1]}});
   await prepared;

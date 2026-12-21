@@ -192,6 +192,8 @@ def api(route, token, body, offset=None):
             sub=opts.pop('subscription',None)
             if sub is not None: notifications.validate(sub)
             size=opts.pop('size')
+            ui=opts.pop('uiLanguage','ru')
+            if ui not in ('ru','en'): raise ValueError
             language=opts.pop('language','auto')
             if language not in ('auto','ru','de','ru-de'): raise ValueError
             ranges={'speed':(.5,2),'pause':(.2,3),'keep':(0,1),'strength':(1,40),'gain':(1,20)}
@@ -204,6 +206,7 @@ def api(route, token, body, offset=None):
                 or any(type(opts[k]) not in (int,float) or not lo<=opts[k]<=hi
                        for k,(lo,hi) in ranges.items())):
                 raise ValueError
+            if ui=='en': opts['uiLanguage']=ui
             if language!='auto': opts['language']=language
             target=scratch(size)
             reserved=sum(j.size-j.offset for j in jobs.values() if j.path.parent==target)
@@ -287,9 +290,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('Referrer-Policy','no-referrer')
                 self.end_headers()
                 return
-            return self.reply(200,(result or 'Ссылка устарела').encode(),'text/plain; charset=utf-8')
+            return self.reply(200,(result or 'Ссылка устарела / Link expired').encode(),'text/plain; charset=utf-8')
         routes={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         routes.update({
+            '/i18n.js':('i18n.js','text/javascript; charset=utf-8'),
+            '/en.webmanifest':('en.webmanifest','application/manifest+json; charset=utf-8'),
             '/capcut.js':('capcut.js','text/javascript'),
             '/export.js':('export.js','text/javascript'),
             '/favicon.svg':('favicon.svg','image/svg+xml'),
@@ -306,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
         if entry[0] in ('sw.js','index.html'):
             # Changing any shell file triggers a new worker and an isolated cache.
             digest=hashlib.sha256((web/'sw.js').read_bytes())
-            for asset in ('index.html','style.css','app.js','capcut.js','export.js','favicon.svg','favicon.ico','manifest.webmanifest'):
+            for asset in ('index.html','style.css','app.js','i18n.js','en.webmanifest','capcut.js','export.js','favicon.svg','favicon.ico','manifest.webmanifest'):
                 digest.update(hashlib.sha256((web/asset).read_bytes()).digest())
             # A manual refresh must bypass even an older controlling service worker.
             fresh=re.fullmatch(r'/\?fresh=([a-zA-Z0-9_-]{1,64})',self.path)
@@ -326,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(data)!=n: raise ValueError
             if self.path.startswith('/capcut/'):
                 return self.reply(*capcloud.handle(self.path,self.headers.get('X-Job',''),data,
-                    self.headers.get('Origin',''),self.headers.get('X-Offset')))
+                    self.headers.get('Origin',''),self.headers.get('X-Offset'),self.headers.get('X-UI-Language')=='en'))
             code,result=api(self.path,self.headers.get('X-Job',''),data,self.headers.get('X-Offset'))
         except (ValueError,KeyError,TypeError,AttributeError): return self.reply(400,{})
         except OSError: return self.reply(507,{'error':'Не удалось записать файл · Проверьте свободное место на сервере'})

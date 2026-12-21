@@ -7,6 +7,7 @@ import edit as e
 base = Path.cwd()
 src = base / "source.mov"
 options = json.loads(sys.argv[1])
+english = options.get("uiLanguage") == "en"
 
 def stage(message, engine=None):
     print(f"{message}\t{engine}" if engine else message, flush=True)
@@ -180,18 +181,29 @@ if model:
     mixed = force_mixed or (language is None and (bool(hints) or e.german_context(after)))
     if after:
         e.captions(after,length,folder/'captions.srt',audio,e.np.cumsum(lengths)[:-1],mixed=mixed)
-    notes.extend(f"Проверить слово {w.word.strip()} на {w.start:.2f} с" for w in e.missing(before,after))
+    for w in e.missing(before,after):
+        notes.append(f"Check {w.word.strip()} at {w.start:.2f} s" if english else
+                     f"Проверить слово {w.word.strip()} на {w.start:.2f} с")
 if not (folder/'captions.srt').exists():
-    notes.append("Нет распознанных субтитров")
+    notes.append("No subtitles detected" if english else "Нет распознанных субтитров")
 stage("Готовим архив")
-summary = f"{d:.2f} → {length:.2f} с, скорость {speed:g}×"
-review = [summary, 'Видео без перекодирования' if copied else 'Видео H.264 · CRF 14']
-if options['level']: review.append(f"Выравнивание громкости · до +{options['gain']} дБ")
-if clean: review.append(f"DeepFilterNet · до {options['strength']} дБ · моно")
-if options['cut']:
-    review.append(f"Между фразами · порог {options['pause']} с, оставить {options['keep']} с\nНачало до 0,2 с, конец до 0,4 с")
+if english:
+    review = [f"{d:.2f} → {length:.2f} s, speed {speed:g}×",
+              'Video copied without re-encoding' if copied else 'H.264 video · CRF 14']
+    if options['level']: review.append(f"Volume normalization · up to +{options['gain']} dB")
+    if clean: review.append(f"DeepFilterNet · up to {options['strength']} dB · mono")
+    if options['cut']:
+        review.append(f"Pause threshold {options['pause']} s, keep {options['keep']} s\nLead-in up to 0.2 s, tail up to 0.4 s")
+    review.append("Source video intervals in seconds")
+else:
+    summary = f"{d:.2f} → {length:.2f} с, скорость {speed:g}×"
+    review = [summary, 'Видео без перекодирования' if copied else 'Видео H.264 · CRF 14']
+    if options['level']: review.append(f"Выравнивание громкости · до +{options['gain']} дБ")
+    if clean: review.append(f"DeepFilterNet · до {options['strength']} дБ · моно")
+    if options['cut']:
+        review.append(f"Между фразами · порог {options['pause']} с, оставить {options['keep']} с\nНачало до 0,2 с, конец до 0,4 с")
 
-review.append("Интервалы исходного видео в секундах")
+    review.append("Интервалы исходного видео в секундах")
 review += [f"{i:03d}   {s:.3f} – {t:.3f}" for i,(s,t) in enumerate(spans,1)]
 review += list(dict.fromkeys(notes))
 (folder/'review.txt').write_text('\n'.join(review),encoding="utf8")

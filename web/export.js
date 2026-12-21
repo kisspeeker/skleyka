@@ -87,6 +87,20 @@ function clearCapcut(){
   button.onclick=null;
   $('capcutNote').hidden=true;
   $('capcutNote').textContent='';
+  delete $('capcutNote').dataset.label;
+  delete $('capcutNote').dataset.laptop;
+  delete $('shareClips').dataset.count;
+}
+function refreshExportLanguage(){
+  const clips=$('shareClips'),note=$('capcutNote');
+  if(clips.dataset.count)clips.textContent=t('Скачать клипы')+' ('+clips.dataset.count+')';
+  const login=note.querySelector('a');
+  if(login){
+    note.firstChild.data=t('После входа вернитесь сюда · ');
+    login.textContent=t('Войти в CapCut');
+  }else if(note.dataset.laptop&&!note.dataset.label){
+    note.textContent=t('Для входа откройте на ноутбуке со Склейкой личную ссылку на 10 минут — ')+note.dataset.laptop;
+  }
 }
 function prepareCapcut(archive,meta){
   const button=$('capcut'),note=$('capcutNote');
@@ -98,7 +112,7 @@ function prepareCapcut(archive,meta){
     const {signal}=exportAbort;
     const clips=$('shareClips');
     function warn(message){
-      note.textContent=message;
+      label(note,message);
       note.hidden=false;
     }
     function fallback(){
@@ -108,7 +122,8 @@ function prepareCapcut(archive,meta){
     if(!navigator.share || !navigator.canShare)return fallback();
     clips.hidden=false;
     clips.disabled=true;
-    clips.textContent='Скачать клипы ('+meta.count+')';
+    clips.dataset.count=meta.count;
+    refreshExportLanguage();
     clipFiles(archive,meta.count,signal).then(files=>{
       if(signal.aborted)return;
       const batch={files};
@@ -128,20 +143,20 @@ function prepareCapcut(archive,meta){
     return;
   }
   button.hidden=false;
-  button.textContent='Открыть в CapCut';
+  button.textContent=t('Открыть в CapCut');
   button.onclick=async()=>{
-    if(!confirm('Отправить смонтированное видео и субтитры в CapCut? Видео будет доступно всем, у кого есть ссылка на него'))return;
+    if(!confirm(t('Отправить смонтированное видео и субтитры в CapCut? Видео будет доступно всем, у кого есть ссылка на него')))return;
     const popup=window.open('about:blank','_blank');
     if(popup)popup.opener=null;
     button.disabled=true;
     note.hidden=false;
-    note.textContent='Подключаем CapCut…';
+    label(note,'Подключаем CapCut…');
     exportAbort=new AbortController();
     const {signal}=exportAbort;
     let key='',sent=false;
     async function api(action,body='',offset=0){
       const response=await fetch('/capcut/'+action,{method:'POST',body,signal,redirect:'error',
-        headers:{'X-Edit':'1','X-Job':key,'X-Offset':String(offset)}});
+        headers:{'X-UI-Language':uiLanguage(),'X-Edit':'1','X-Job':key,'X-Offset':String(offset)}});
       const data=await response.json();
       if(data.error||!response.ok)throw Error(data.error||'Ошибка CapCut');
       return data;
@@ -153,11 +168,14 @@ function prepareCapcut(archive,meta){
       key=login.key;
       if(login.laptop){
         popup?.close();
-        note.textContent='Для входа откройте на ноутбуке со Склейкой личную ссылку на 10 минут — '+login.laptop;
+        delete note.dataset.label;
+        note.dataset.laptop=login.laptop;
+        note.textContent=t('Для входа откройте на ноутбуке со Склейкой личную ссылку на 10 минут — ')+login.laptop;
       }else{
-        note.textContent='После входа вернитесь сюда · ';
+        delete note.dataset.label;
+        note.textContent=t('После входа вернитесь сюда · ');
         const a=document.createElement('a');
-        a.href=login.auth;a.rel='noopener noreferrer';a.target='_blank';a.textContent='Войти в CapCut';
+        a.href=login.auth;a.rel='noopener noreferrer';a.target='_blank';a.textContent=t('Войти в CapCut');
         note.append(a);
         if(popup)popup.location.replace(login.auth);
       }
@@ -166,7 +184,7 @@ function prepareCapcut(archive,meta){
         if(state.ready)break;
         if(state.pair){
           if(document.hidden){await wait();continue}
-          const pin=prompt('Введите код со страницы входа на ноутбуке');
+          const pin=prompt(t('Введите код со страницы входа на ноутбуке'));
           if(!pin)throw Error('Вход отменён');
           await api('pair',pin);
         }else await wait();
@@ -174,7 +192,7 @@ function prepareCapcut(archive,meta){
       const video=archive.slice(...meta.files['preview.mp4']);
       const chunk=4*1024**2;
       for(let i=0;i<video.size;i+=chunk){
-        note.textContent='Подготовка видео · '+Math.floor(i/video.size*100)+'%';
+        label(note,'Подготовка видео · '+Math.floor(i/video.size*100)+'%');
         await api('part',video.slice(i,i+chunk),i);
       }
       sent=true;
@@ -182,15 +200,15 @@ function prepareCapcut(archive,meta){
       for(;;){
         const state=await api('status');
         if(state.url){
-          note.textContent='Проект сохранён в CapCut Web';
+          label(note,'Проект сохранён в CapCut Web');
           button.onclick=()=>window.open(state.url,'_blank','noopener,noreferrer');
           return;
         }
-        note.textContent=state.status;
+        label(note,state.status);
         await wait();
       }
     }catch(e){
-      if(!signal.aborted)note.textContent=sent?'Проверьте проекты в CapCut перед повтором · '+e.message:e.message;
+      if(!signal.aborted)label(note,(sent?'Проверьте проекты в CapCut перед повтором · ':'')+e.message);
       try{if(popup?.location.href==='about:blank')popup.close()}catch{}
     }finally{if(!signal.aborted)button.disabled=false}
   };

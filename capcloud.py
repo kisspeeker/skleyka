@@ -91,7 +91,7 @@ def expire():
                 jobs.pop(key)
                 if 'tmp' in j: j['tmp'].cleanup()
 
-def start(origin):
+def start(origin,english=False):
     local=os.getenv('CAPCUT_LOOPBACK')=='1' or origin==LOCAL
     if not local and not re.fullmatch(r'https://[a-zA-Z0-9.-]+(:[0-9]+)?',origin): raise ValueError()
     redirect=(LOCAL if local else origin)+'/capcut/callback'
@@ -105,7 +105,7 @@ def start(origin):
     alias=secrets.token_hex(5)
     with lock:
         if len(jobs)>=12: raise ValueError()
-        jobs[key]=dict(alias=alias,state=state,verifier=verifier,client=client['client_id'],redirect=redirect,
+        jobs[key]=dict(english=english,alias=alias,state=state,verifier=verifier,client=client['client_id'],redirect=redirect,
             pair=local and origin!=LOCAL,expires=time.monotonic()+600,status='Ожидаем вход в CapCut',auth=auth)
     if local and origin!=LOCAL: return dict(key=key,laptop=LOCAL+'/capcut/login?id='+alias)
     return dict(key=key,auth=auth)
@@ -125,16 +125,18 @@ def callback(path):
         if job['pair']:
             job['pin']=str(secrets.randbelow(900000)+100000)
             job['token']=token
+            if job['english']: return 'Enter '+job['pin']+' on the device where you started the export · Keep this code private'
             return 'Введите код '+job['pin']+' на устройстве, где начали экспорт · Никому не сообщайте код'
         job['token']=token
+        if job['english']: return 'Signed in · Return to SQLEYQA'
         return 'Вход выполнен · Вернитесь в Склейку'
     except Exception:
         job['error']='Не удалось войти в CapCut'
-        return job['error']
+        return 'Could not sign in to CapCut' if job['english'] else job['error']
 
-def handle(path,key,data,origin,offset):
+def handle(path,key,data,origin,offset,english=False):
     try:
-        if path=='/capcut/start': return 200,start(origin)
+        if path=='/capcut/start': return 200,start(origin,english)
         with lock:
             j=jobs[key]
             if path=='/capcut/status':

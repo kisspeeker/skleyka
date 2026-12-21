@@ -1,6 +1,6 @@
 const build='__BUILD__';
 const VERSION='skleyka-shell-'+build;
-const files=['/','/style.css?v='+build,'/app.js?v='+build,'/capcut.js?v='+build,'/export.js?v='+build,'/favicon.svg','/favicon.ico','/manifest.webmanifest?v=3'];
+const files=['/','/i18n.js?v='+build,'/en.webmanifest?v=3','/style.css?v='+build,'/app.js?v='+build,'/capcut.js?v='+build,'/export.js?v='+build,'/favicon.svg','/favicon.ico','/manifest.webmanifest?v=3'];
 const fresh={redirect:'error',cache:'no-store',credentials:'same-origin'};
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(VERSION);
@@ -59,13 +59,21 @@ self.addEventListener('fetch',event=>{
 });
 
 self.addEventListener('message',event=>{
+  if(event.data?.type==='LANGUAGE'){
+    const lang=event.data.lang==='en'?'en':'ru';
+    event.waitUntil(caches.open('skleyka-preferences').then(cache=>cache.put('/ui-language',new Response(lang))));
+  }
   if(event.data==='GET_BUILD')event.source?.postMessage({type:'BUILD',build});
 });
 
 self.addEventListener('push',event=>{
-  event.waitUntil(self.registration.showNotification('Монтаж готов',{
-    body:'Откройте Склейку для скачивания',icon:'/icon-192.png'
-  }));
+  event.waitUntil((async()=>{
+    const saved=await caches.match('/ui-language').catch(()=>null);
+    const en=saved && (await saved.text())==='en';
+    return self.registration.showNotification(en?'Your edit is ready':'Монтаж готов',{
+      body:en?'Open SQLEYQA to download':'Откройте Склейку для скачивания',icon:'/icon-192.png'
+    });
+  })());
 });
 self.addEventListener('notificationclick',event=>{
   event.notification.close();

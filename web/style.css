@@ -153,3 +153,10 @@ main{overflow-anchor:none}
 .task button:last-child{color:#9a3643}
 #saved button:first-child{overflow-wrap:anywhere;text-align:left}
 #saved div{gap:12px}
+
+.tools,.tools a,.tools button{display:flex;align-items:center;justify-content:center}
+.tools a,.tools button{width:44px;height:44px;padding:0;color:#494962}
+.tools a[aria-disabled]{opacity:.5;cursor:default}
+.tools a[href]:hover,.tools button:hover{color:#5841df}
+#uiLang{font-size:14px;font-weight:650}
+@media(max-width:365px){.brand{gap:6px;font-size:18px}.tools a,.tools button{width:40px}}

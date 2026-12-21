@@ -1,11 +1,12 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const player=$('player'),pick=$('pick'),drop=$('drop'),go=$('go');
-let chart,file,links=[];
+let chart,file,links=[],renderStats=null;
 const link=blob=>{const url=URL.createObjectURL(blob);links.push(url);return url};
 function free(){
   clearCapcut();
   chart=null;
+  renderStats=null;
   player.textTracks.onaddtrack=null;
   player.querySelectorAll('track').forEach(t=>t.remove());
   $('wave').getContext('2d').clearRect(0,0,$('wave').width,$('wave').height);
@@ -26,7 +27,7 @@ function mode(state){
   $('clear').hidden=state!=='done';
   $('result').hidden=state!=='done';$('replace').hidden=state==='done';
   go.disabled=state!=='chosen';
-  player.setAttribute('aria-label',state==='done'?'Монтаж':'Исходник');
+  player.setAttribute('aria-label',t(state==='done'?'Монтаж':'Исходник'));
 }
 function clearServer(job){
   if(!job?.token)return Promise.resolve();
@@ -83,7 +84,7 @@ function limitHistory(expanded){
   more.hidden=count<=2;
   expanded=expanded&&!more.hidden;
   more.setAttribute('aria-expanded',String(expanded));
-  more.textContent=expanded?'Свернуть':'Все ('+count+')';
+  more.textContent=expanded?t('Свернуть'):t('Все')+' ('+count+')';
   $('saved').classList.toggle('expanded',expanded);
 }
 $('more').onclick=()=>limitHistory($('more').getAttribute('aria-expanded')!=='true');
@@ -100,25 +101,25 @@ async function library(){
   $('saved').replaceChildren();
   for(const {id,end} of entries.reverse()){
     const row=document.createElement('div'),open=document.createElement('button'),del=document.createElement('button');
-    open.textContent=new Date(id).toLocaleString('ru-RU');
+    open.textContent=new Date(id).toLocaleString(english?'en-GB':'ru-RU');
     try{
       const name=localStorage.getItem('skleyka.name.'+id);
       if(name)open.textContent=name+' · '+open.textContent;
     }catch{}
     const expiry=document.createElement('small');
-    expiry.textContent='Хранение до '+new Date(end).toLocaleDateString('ru-RU');
+    expiry.textContent=t('Хранение до')+' '+new Date(end).toLocaleDateString(english?'en-GB':'ru-RU');
     open.append(expiry);
     open.onclick=async()=>{
-      if(file&&!confirm('Открыть монтаж и сбросить выбранное видео?'))return;
+      if(file&&!confirm(t('Открыть монтаж и сбросить выбранное видео?')))return;
 
       const item=await storeResult('get',id);
       if(!item||expiresAt(id,item)<=Date.now())return refreshLibrary();
       reset();openedId=id;finish(item.archive,item.meta);
     };
-    del.textContent='Удалить';
+    del.textContent=t('Удалить');
     del.onclick=async()=>{
       const item=await storeResult('get',id);
-      if(!item||!confirm(item.token?'Удалить монтаж с устройства и сервера?':'Удалить монтаж с устройства?'))return;
+      if(!item||!confirm(t(item.token?'Удалить монтаж с устройства и сервера?':'Удалить монтаж с устройства?')))return;
       if(item.token){
         try{
           const res=await fetch('/delete',{method:'POST',redirect:'error',
@@ -126,7 +127,7 @@ async function library(){
           if(!res.ok&&res.status!==404)throw Error();
           if(!res.headers.get('content-type')?.includes('application/json'))throw Error();
         }catch{
-          $('error').textContent='Не удалось удалить монтаж с сервера';
+          label($('error'),'Не удалось удалить монтаж с сервера');
           return;
         }
       }
@@ -141,13 +142,13 @@ async function library(){
 }
 function reset(message=''){
   openedId=null;
-  free();mode('empty');$('error').textContent=message;
+  free();mode('empty');label($('error'),message);
 }
 function choose(f){
   if(!f)return;
   reset();
   if(!/\.(mov|mp4)$/i.test(f.name)||!f.size){
-    $('error').textContent='Поддерживаются MP4 и MOV';return;
+    label($('error'),'Поддерживаются MP4 и MOV');return;
   }
   file=f;player.src=link(f);$('name').textContent=f.name;mode('chosen');
 }
@@ -185,7 +186,7 @@ function finish(archive,meta){
     slice('captions.srt','text/plain').text().then(text=>{
       if(url!==player.src)return;
       const track=document.createElement('track');
-      track.kind='subtitles';track.label='Субтитры';track.srclang=meta.language||'und';
+      track.kind='subtitles';track.label=t('Субтитры');track.srclang=meta.language||'und';
       const vtt='WEBVTT\n\n'+text.replace(/(\d\d:\d\d:\d\d),(\d{3})/g,'$1.$2');
       track.src=link(new Blob([vtt],{type:'text/vtt'}));
       player.append(track);track.track.mode='showing';
@@ -198,11 +199,20 @@ function finish(archive,meta){
     if(start-cursor>1e-6){removed+=start-cursor;count++}
     cursor=end;
   }
-  const noun=count%100>=11&&count%100<=14?'участков':
-    count%10===1?'участок':[2,3,4].includes(count%10)?'участка':'участков';
-  $('stats').textContent=fmt(meta.original)+' → '+fmt(meta.duration)+' с · Клипов: '+meta.count+
-    (count?'\nВырезано: '+count+' '+noun+' · '+fmt(removed)+' с':'');
-  if(meta.noise)$('stats').textContent+=' · Звук очищен';
+  renderStats=()=>{
+    if(english){
+      $('stats').textContent=fmt(meta.original)+' → '+fmt(meta.duration)+' s · Clips: '+meta.count+
+        (count?'\nRemoved: '+count+(count===1?' section':' sections')+' · '+fmt(removed)+' s':'')+
+        (meta.noise?' · Noise reduced':'');
+      return;
+    }
+    const noun=count%100>=11&&count%100<=14?'участков':
+      count%10===1?'участок':[2,3,4].includes(count%10)?'участка':'участков';
+    $('stats').textContent=fmt(meta.original)+' → '+fmt(meta.duration)+' с · Клипов: '+meta.count+
+      (count?'\nВырезано: '+count+' '+noun+' · '+fmt(removed)+' с':'');
+    if(meta.noise)$('stats').textContent+=' · Звук очищен';
+  };
+  renderStats();
 }
 const tasks=new Map();
 let uploads=0,lastId=0;
@@ -221,8 +231,8 @@ function forget(job){
 function updateQueue(){
   $('queue').hidden=!tasks.size&&$('library').hidden;
   const loading=[...tasks.values()].some(j=>j.source&&!j.failed);
-  $('hint').textContent=loading?'Не закрывайте приложение во время загрузки':
-    [...tasks.values()].some(j=>j.persisted===false&&!j.failed)?'Не удалось сохранить доступ к монтажу — не закрывайте приложение':'';
+  label($('hint'),loading?'Не закрывайте приложение во время загрузки':
+    [...tasks.values()].some(j=>j.persisted===false&&!j.failed)?'Не удалось сохранить доступ к монтажу — не закрывайте приложение':'');
 }
 function removeTask(job){
   forget(job);
@@ -236,17 +246,17 @@ function enqueue(job){
   row.className='task';
   const info=document.createElement('div'),name=document.createElement('strong');
   const status=document.createElement('small');
-  name.textContent=job.name||new Date(job.id).toLocaleString('ru-RU');
+  name.textContent=job.name||new Date(job.id).toLocaleString(english?'en-GB':'ru-RU');
   status.className='working';
   info.append(name,status);
   const cancel=document.createElement('button'),retry=document.createElement('button');
-  cancel.textContent='Отменить';
-  retry.textContent='Продолжить';
+  label(cancel,'Отменить');
+  label(retry,'Продолжить');
   retry.hidden=true;
   row.append(info,retry,cancel);
   $('tasks').append(row);
   Object.assign(job,{row,cancel,retry,stage(message){
-    status.textContent=message.split('\t')[0];
+    label(status,message.split('\t')[0]);
     status.classList.toggle('working',!job.failed && retry.hidden && !job.abort.signal.aborted);
   }});
   tasks.set(job.id,job);
@@ -293,7 +303,7 @@ go.onclick=()=>{
   if(!file)return;
   for(const id of controls)if($(id).getClientRects().length&&!$(id).reportValidity())return;
   const language=$('language').value;
-  const options={size:file.size,language:language==='ru'&&$('mixed').checked?'ru-de':language};
+  const options={size:file.size,uiLanguage:uiLanguage(),language:language==='ru'&&$('mixed').checked?'ru-de':language};
   for(const id of controls)options[id]=Number($(id).dataset.value);
   for(const k of ['cut','denoise','level'])options[k]=$(k).checked;
   const id=lastId=Math.max(Date.now(),lastId+1);
@@ -394,10 +404,10 @@ async function runJob(job){
     }catch{
       job.failed=true;
       job.stage('Нет места в браузере');
-      job.retry.textContent='Открыть';
+      label(job.retry,'Открыть');
       job.retry.hidden=false;
       job.retry.onclick=()=>{
-        if(file&&!confirm('Открыть монтаж и сбросить выбранное видео?'))return;
+        if(file&&!confirm(t('Открыть монтаж и сбросить выбранное видео?')))return;
         reset();finish(archive,meta);
       };
       job.cancel.disabled=false;
@@ -420,20 +430,20 @@ async function runJob(job){
       clearServer(job);
       stage(err instanceof TypeError?'Не удалось загрузить видео':err.message);
       job.finished=true;
-      job.cancel.textContent='Убрать';
+      label(job.cancel,'Убрать');
     }
     updateQueue();
   }
 }
 
 const controls=['speed','pause','keep','strength','gain'];
-const fmt=n=>n.toFixed(2).replace('.',',');
+const fmt=n=>n.toFixed(2).replace('.',decimal());
 for(const id of controls){
   const input=$(id),slider=$(id+'Range');
   const restore=input.closest('.control').querySelector('.restore');
   const display=()=>{
     input.dataset.value=slider.value;
-    input.value=slider.value.replace('.',',');
+    input.value=slider.value.replace('.',decimal());
     input.setCustomValidity('');
     restore.disabled=slider.value===slider.defaultValue;
   };
@@ -442,8 +452,8 @@ for(const id of controls){
     const value=Number(raw);
     const format=slider.step==='1'?/^\d+$/:/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/;
     const valid=format.test(raw)&&value>=+slider.min&&value<=+slider.max;
-    const bounds=[slider.min,slider.max].map(n=>n.replace('.',',')).join(' до ');
-    input.setCustomValidity(valid?'':'Введите '+(slider.step==='1'?'целое число':'число с точностью до сотых')+' от '+bounds);
+    const bounds=[slider.min,slider.max].map(n=>n.replace('.',decimal())).join(english?' to ':' до ');
+    input.setCustomValidity(valid?'':english?'Enter '+(slider.step==='1'?'an integer':'a number with up to two decimals')+' from '+bounds:'Введите '+(slider.step==='1'?'целое число':'число с точностью до сотых')+' от '+bounds);
     // The range snaps to its step, but typed values retain hundredths.
     if(valid)slider.value=input.dataset.value=String(value);
     restore.disabled=valid&&value===Number(slider.defaultValue);
@@ -456,7 +466,7 @@ for(const id of controls){
   };
   slider.oninput=display;
   input.oninput=parse;
-  input.onblur=()=>{if(parse())input.value=input.dataset.value.replace('.',',')};
+  input.onblur=()=>{if(parse())input.value=input.dataset.value.replace('.',decimal())};
   input.onkeydown=event=>{
     if(event.key==='Enter'){
       event.preventDefault();
@@ -496,7 +506,7 @@ function applySettings(values){
     if(field.type==='checkbox'){
       if(typeof value==='boolean')field.checked=value;
     }else if(field.type==='text'&&typeof value==='string'){
-      field.value=value.replace('.',',');
+      field.value=value.replace('.',decimal());
       if(!field.oninput())$(field.id+'Range').oninput();
     }else if(field.tagName==='SELECT'&&[...field.options].some(o=>o.value===value)){
       field.value=value;
@@ -525,7 +535,7 @@ try{
 }catch{}
 applySettings(preferences);
 function refreshLibrary(){
-  library().catch(()=>{$('error').textContent='Локальное хранилище недоступно'});
+  library().catch(()=>{label($('error'),'Локальное хранилище недоступно');});
 }
 refreshLibrary();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLibrary()});
@@ -614,7 +624,7 @@ if(new URLSearchParams(location.search).has('fresh'))history.replaceState(null,'
 const refreshApp=$('refreshApp');
 
 refreshApp.onclick=async()=>{
-  if(file&&!confirm('Сбросить выбранное видео?'))return;
+  if(file&&!confirm(t('Сбросить выбранное видео?')))return;
   reset();
   if(refreshApp.disabled||tasks.size||!navigator.onLine)return;
   refreshApp.disabled=true;
@@ -627,14 +637,14 @@ refreshApp.onclick=async()=>{
     const latest=res.ok?(await res.text()).match(/data-build="([a-f0-9]{20})"/)?.[1]:null;
     if(tasks.size||chart||file||latest===document.documentElement.dataset.build)return;
     const login=res.type==='opaqueredirect'||[401,403].includes(res.status)||(res.ok&&!latest);
-    if(!latest&&(!login||!confirm('Возможно, нужен повторный вход · Открыть стенд?')))return;
+    if(!latest&&(!login||!confirm(t('Возможно, нужен повторный вход · Открыть стенд?'))))return;
     saveSettings();
     // Top-level navigation can follow the host's sign-in redirect.
     location.replace(url);
     navigate=true;
   }catch{
-    alert(!navigator.onLine?'Нет подключения к сети':controller.signal.aborted?
-      'Стенд не ответил за 15 секунд':'Не удалось связаться со стендом');
+    alert(t(!navigator.onLine?'Нет подключения к сети':controller.signal.aborted?
+      'Стенд не ответил за 15 секунд':'Не удалось связаться со стендом'));
   }finally{
     clearTimeout(timeout);
     if(!navigate)refreshApp.disabled=false;
@@ -701,3 +711,20 @@ async function notificationSubscription(){
     return await Promise.race([subscribe(),new Promise(resolve=>setTimeout(resolve,4000))]);
   }catch{ /* Continue editing when push is unavailable */ }
 }
+
+$('uiLang').onclick=()=>{
+  english=!english;
+  try{localStorage.setItem(localeKey,uiLanguage())}catch{}
+  renderLanguage();
+  syncLocale();
+  for(const id of controls){
+    const input=$(id);
+    input.value=input.value.replace(/[.,]/,decimal());
+    input.oninput();
+  }
+  player.setAttribute('aria-label',t($('result').hidden?'Исходник':'Монтаж'));
+  for(const track of player.querySelectorAll('track'))track.label=t('Субтитры');
+  renderStats?.();
+  refreshLibrary();
+  refreshExportLanguage();
+};
